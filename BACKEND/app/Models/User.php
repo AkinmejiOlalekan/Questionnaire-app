@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Laravel\Sanctum\HasApiTokens;
+
+class User extends Authenticatable
+{
+    use HasApiTokens, SoftDeletes;
+
+    protected $fillable = [
+        'username', 'email', 'password', 'first_name', 
+        'last_name', 'role_id', 'is_active'
+    ];
+
+    protected $hidden = ['password', 'remember_token'];
+
+    public function role()
+    {
+        return $this->belongsTo(Role::class);
+    }
+
+    public function hasPermission($permission)
+    {
+        return $this->role->hasPermission($permission);
+    }
+
+    public function isAdministrator()
+    {
+        return $this->role->slug === 'administrator';
+    }
+
+    public function isExaminer()
+    {
+        return $this->role->slug === 'examiner';
+    }
+
+    public function isStudent()
+    {
+        return $this->role->slug === 'student';
+    }
+
+    public function assignedQuestionnaires()
+    {
+        return $this->hasMany(QuestionnaireAssignment::class);
+    }
+
+    public function attempts()
+    {
+        return $this->hasMany(Attempt::class);
+    }
+
+    public function retakePolicies()
+    {
+        return $this->hasMany(RetakePolicy::class);
+    }
+}
