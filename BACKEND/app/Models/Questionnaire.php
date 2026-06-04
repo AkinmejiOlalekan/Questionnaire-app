@@ -15,7 +15,7 @@ class Questionnaire extends Model
         'question_display_mode', 'questions_per_page',
         'shuffle_questions', 'shuffle_options',
         'show_mcq_score_immediately', 'allow_back_navigation',
-        'passing_score', 'created_by'
+        'passing_score', 'created_by', 'organization_id'
     ];
 
     protected $casts = [
@@ -30,6 +30,16 @@ class Questionnaire extends Model
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function organization()
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function scopeForOrganization($query, User $user)
+    {
+        return $user->organization_id ? $query->where('organization_id', $user->organization_id) : $query;
     }
 
     public function questions()

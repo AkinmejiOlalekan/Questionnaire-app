@@ -120,7 +120,8 @@ const startQuestionnaire = (id) => {
         onError: (errors) => {
             starting.value = false
             startingId.value = null
-            alert(errors.message || 'Failed to start questionnaire')
+            const errorMessage = errors?.message || Object.values(errors || {})[0]?.[0] || 'Failed to start questionnaire'
+            alert(errorMessage)
         }
     })
 }

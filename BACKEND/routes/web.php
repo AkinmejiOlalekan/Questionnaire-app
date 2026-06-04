@@ -3,8 +3,13 @@
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Rule;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use App\Http\Controllers\Api\AuthController;
+use App\Models\Questionnaire;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 // Wrap EVERYTHING in web middleware
@@ -122,7 +127,13 @@ Route::middleware(['web'])->group(function () {
             }
 
             // Student Dashboard Data
-            $questionnaires = \App\Models\Questionnaire::where('status', 'active')
+            $questionnaires = \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
+                    $query->where('user_id', $user->id)
+                          ->when($user->organization_id, function ($query) use ($user) {
+                              $query->where('organization_id', $user->organization_id);
+                          });
+                })
+                ->where('status', 'published')
                 ->withCount('questions')
                 ->get()
                 ->map(function ($q) use ($user) {
@@ -148,7 +159,7 @@ Route::middleware(['web'])->group(function () {
                         'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                         'max_attempts' => 3,
                         'attempts_used' => $attemptsUsed,
-                        'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'active',
+                        'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
                         'is_available' => $isAvailable,
                         'available_from' => $q->available_from,
                         'available_until' => $q->available_until,
@@ -185,6 +196,11 @@ Route::middleware(['web'])->group(function () {
             ]);
         })->name('dashboard');
 
+        // Compatibility redirect for legacy edit paths
+        Route::get('/questionnaires/{id}/edit', function ($id) {
+            return redirect()->to("/examiner/questionnaires/{$id}/edit");
+        });
+
         // Student Routes
         Route::prefix('student')->name('student.')->group(function () {
             Route::get('/dashboard', function () {
@@ -200,8 +216,14 @@ Route::middleware(['web'])->group(function () {
                     'is_active' => $user->is_active,
                 ];
                 
-                // Fetch questionnaires
-                $questionnaires = \App\Models\Questionnaire::where('status', 'active')
+                // Fetch questionnaires assigned to the student within their organization
+                $questionnaires = \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
+                        $query->where('user_id', $user->id)
+                              ->when($user->organization_id, function ($query) use ($user) {
+                                  $query->where('organization_id', $user->organization_id);
+                              });
+                    })
+                    ->where('status', 'published')
                     ->withCount('questions')
                     ->get()
                     ->map(function ($q) use ($user) {
@@ -227,7 +249,7 @@ Route::middleware(['web'])->group(function () {
                             'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                             'max_attempts' => 3,
                             'attempts_used' => $attemptsUsed,
-                            'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'active',
+                            'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
                             'is_available' => $isAvailable,
                             'available_from' => $q->available_from,
                             'available_until' => $q->available_until,
@@ -278,8 +300,14 @@ Route::middleware(['web'])->group(function () {
                     'is_active' => $user->is_active,
                 ];
                 
-                // Fetch all available questionnaires
-                $questionnaires = \App\Models\Questionnaire::where('status', 'active')
+                // Fetch questionnaires assigned to the student within their organization
+                $questionnaires = \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
+                        $query->where('user_id', $user->id)
+                              ->when($user->organization_id, function ($query) use ($user) {
+                                  $query->where('organization_id', $user->organization_id);
+                              });
+                    })
+                    ->where('status', 'published')
                     ->withCount('questions')
                     ->get()
                     ->map(function ($q) use ($user) {
@@ -305,7 +333,7 @@ Route::middleware(['web'])->group(function () {
                             'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                             'max_attempts' => 3,
                             'attempts_used' => $attemptsUsed,
-                            'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'active',
+                            'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
                             'is_available' => $isAvailable,
                             'available_from' => $q->available_from,
                             'available_until' => $q->available_until,
@@ -375,24 +403,49 @@ Route::middleware(['web'])->group(function () {
 
             // Start attempt route
             Route::post('/attempts/start', function (Request $request) {
+                $fail = function (string $message) use ($request) {
+                    if ($request->expectsJson() || $request->header('X-Inertia')) {
+                        return response()->json(['message' => $message], 422);
+                    }
+
+                    return redirect()->back()->withErrors(['message' => $message]);
+                };
+
                 $request->validate([
                     'questionnaire_id' => 'required|exists:questionnaires,id'
                 ]);
                 
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::find($request->questionnaire_id);
-                
+
+                if (!$questionnaire) {
+                    return $fail('The selected questionnaire was not found.');
+                }
+
+                if ($user->organization_id && $questionnaire->organization_id !== $user->organization_id) {
+                    return $fail('You are not authorized to access this questionnaire.');
+                }
+
+                if (! \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
+                    $query->where('user_id', $user->id)
+                          ->when($user->organization_id, function ($query) use ($user) {
+                              $query->where('organization_id', $user->organization_id);
+                          });
+                })->where('id', $questionnaire->id)->exists()) {
+                    return $fail('You are not assigned to this questionnaire.');
+                }
+
                 $now = now();
-                if ($questionnaire->available_from && $now < $questionnaire->available_from) {
-                    return back()->withErrors(['message' => 'This questionnaire is not yet available. Available from: ' . $questionnaire->available_from]);
+                if ($questionnaire->available_from && $now->lt($questionnaire->available_from)) {
+                    return $fail('This questionnaire is not yet available. Available from: ' . $questionnaire->available_from);
                 }
                 
-                if ($questionnaire->available_until && $now > $questionnaire->available_until) {
-                    return back()->withErrors(['message' => 'This questionnaire is no longer available. Deadline was: ' . $questionnaire->available_until]);
+                if ($questionnaire->available_until && $now->gt($questionnaire->available_until)) {
+                    return $fail('This questionnaire is no longer available. Deadline was: ' . $questionnaire->available_until);
                 }
                 
-                if ($questionnaire->status !== 'active') {
-                    return back()->withErrors(['message' => 'This questionnaire is not currently active.']);
+                if ($questionnaire->status !== 'published') {
+                    return $fail('This questionnaire is not currently available.');
                 }
                 
                 $maxAttempts = 3;
@@ -401,7 +454,7 @@ Route::middleware(['web'])->group(function () {
                     ->count();
                     
                 if ($attemptsUsed >= $maxAttempts) {
-                    return back()->withErrors(['message' => 'You have used all ' . $maxAttempts . ' attempts for this questionnaire']);
+                    return $fail('You have used all ' . $maxAttempts . ' attempts for this questionnaire');
                 }
                 
                 $existingAttempt = \App\Models\Attempt::where('user_id', $user->id)
@@ -666,6 +719,303 @@ Route::middleware(['web'])->group(function () {
                 ]);
             })->name('questions');
 
+            Route::get('/questionnaires/create', function () {
+                $user = auth()->user();
+                $user->load('role');
+                $userData = [
+                    'id' => $user->id,
+                    'username' => $user->username,
+                    'first_name' => $user->first_name,
+                    'last_name' => $user->last_name,
+                    'email' => $user->email,
+                    'role' => $user->role->slug ?? 'examiner',
+                ];
+
+                return Inertia::render('Examiner/CreateQuestionnaire', [
+                    'user' => $userData,
+                ]);
+            })->name('questionnaires.create');
+
+            // View a single questionnaire (examiner) - prevents 404 when clicking "View"
+            Route::get('/questionnaires/{id}', function ($id) {
+                $user = auth()->user();
+                $questionnaire = \App\Models\Questionnaire::with('questions.options')->findOrFail($id);
+
+                // Only the creator or administrators can view this page
+                if ($questionnaire->created_by !== $user->id && !$user->isAdministrator()) {
+                    abort(404);
+                }
+
+                return Inertia::render('Examiner/ViewQuestionnaire', [
+                    'user' => [
+                        'id' => $user->id,
+                        'first_name' => $user->first_name,
+                        'last_name' => $user->last_name,
+                        'email' => $user->email,
+                        'role' => $user->role->slug ?? 'examiner',
+                    ],
+                    'questionnaire' => $questionnaire,
+                ]);
+            })->name('examiner.questionnaires.show');
+
+            Route::get('/questionnaires/{id}/edit', function ($id) {
+                $user = auth()->user();
+                $questionnaire = \App\Models\Questionnaire::with('questions.options')->findOrFail($id);
+
+                if ($questionnaire->created_by !== $user->id && !$user->isAdministrator()) {
+                    abort(404);
+                }
+
+                return Inertia::render('Examiner/EditQuestionnaire', [
+                    'user' => [
+                        'id' => $user->id,
+                        'username' => $user->username,
+                        'first_name' => $user->first_name,
+                        'last_name' => $user->last_name,
+                        'email' => $user->email,
+                        'role' => $user->role->slug ?? 'examiner',
+                    ],
+                    'questionnaire' => $questionnaire,
+                ]);
+            })->name('examiner.questionnaires.edit');
+
+            Route::put('/questionnaires/{id}', function (Request $request, $id) {
+                $user = auth()->user();
+                $questionnaire = \App\Models\Questionnaire::findOrFail($id);
+
+                if ($questionnaire->created_by !== $user->id && !$user->isAdministrator()) {
+                    abort(404);
+                }
+
+                $request->validate([
+                    'title' => 'required|string|max:255',
+                    'description' => 'nullable|string',
+                    'instructions' => 'nullable|string',
+                    'time_limit_minutes' => 'required|integer|min:1',
+                    'available_from' => 'nullable|date',
+                    'available_until' => 'nullable|date|after_or_equal:available_from',
+                    'status' => 'required|in:draft,published',
+                    'passing_score' => 'nullable|numeric|min:0',
+                ]);
+
+                $questionnaire->update([
+                    'title' => $request->title,
+                    'description' => $request->description,
+                    'instructions' => $request->instructions,
+                    'status' => $request->status,
+                    'time_limit_minutes' => $request->time_limit_minutes,
+                    'available_from' => $request->available_from,
+                    'available_until' => $request->available_until,
+                    'passing_score' => $request->passing_score,
+                ]);
+
+                return redirect()->route('examiner.questionnaires')->with('success', 'Questionnaire updated successfully.');
+            })->name('examiner.questionnaires.update');
+
+            Route::post('/questionnaires', function (Request $request) {
+                $user = auth()->user();
+                $request->validate([
+                    'title' => 'required|string|max:255',
+                    'description' => 'nullable|string',
+                    'instructions' => 'nullable|string',
+                    'time_limit_minutes' => 'required|integer|min:1',
+                    'available_from' => 'nullable|date',
+                    'available_until' => 'nullable|date|after_or_equal:available_from',
+                    'status' => 'required|in:draft,published',
+                    'passing_score' => 'nullable|numeric|min:0',
+                    'questions' => 'nullable|array',
+                    'questions.*.type' => 'required_with:questions|in:single_choice,multiple_choice,free_text',
+                    'questions.*.text' => 'required_with:questions|string',
+                    'questions.*.points' => 'nullable|numeric|min:0',
+                    'questions.*.options' => 'nullable|array',
+                    'questions.*.options.*.text' => 'nullable|string',
+                    'questions.*.options.*.is_correct' => 'nullable|boolean',
+                    'questions.*.reference_answer' => 'nullable|string',
+                ]);
+
+                $questionnaire = \App\Models\Questionnaire::create([
+                    'title' => $request->title,
+                    'description' => $request->description,
+                    'instructions' => $request->instructions,
+                    'status' => $request->status,
+                    'time_limit_minutes' => $request->time_limit_minutes,
+                    'available_from' => $request->available_from,
+                    'available_until' => $request->available_until,
+                    'passing_score' => $request->passing_score,
+                    'created_by' => $user->id,
+                    'organization_id' => $user->organization_id,
+                ]);
+
+                if ($request->filled('questions')) {
+                    foreach ($request->questions as $index => $questionData) {
+                        $question = \App\Models\Question::create([
+                            'created_by' => $user->id,
+                            'type' => $questionData['type'] ?? 'single_choice',
+                            'text' => $questionData['text'] ?? 'Untitled question',
+                            'points' => $questionData['points'] ?? 1,
+                            'reference_answer' => $questionData['reference_answer'] ?? null,
+                            'explanation' => $questionData['explanation'] ?? null,
+                        ]);
+
+                        if (in_array($questionData['type'] ?? '', ['single_choice', 'multiple_choice'], true) && !empty($questionData['options'])) {
+                            foreach ($questionData['options'] as $optionIndex => $optionData) {
+                                DB::table('question_options')->insert([
+                                    'question_id' => $question->id,
+                                    'text' => $optionData['text'] ?? '',
+                                    'is_correct' => !empty($optionData['is_correct']),
+                                    'order' => $optionIndex + 1,
+                                    'score_percentage' => 100,
+                                    'created_at' => now(),
+                                    'updated_at' => now(),
+                                ]);
+                            }
+                        }
+
+                        $questionnaire->questions()->attach($question->id, ['order' => $index + 1]);
+                    }
+                }
+
+                return redirect()->route('examiner.questionnaires')->with('success', 'Questionnaire created successfully.');
+            })->name('questionnaires.store');
+
+            Route::get('/questions/import', function () {
+                $user = auth()->user();
+                $user->load('role');
+                $userData = [
+                    'id' => $user->id,
+                    'username' => $user->username,
+                    'first_name' => $user->first_name,
+                    'last_name' => $user->last_name,
+                    'email' => $user->email,
+                    'role' => $user->role->slug ?? 'examiner',
+                ];
+
+                return Inertia::render('Examiner/ImportQuestions', [
+                    'user' => $userData,
+                ]);
+            })->name('questions.import');
+
+            Route::post('/questions/import', function (Request $request) {
+                $user = auth()->user();
+                $request->validate([
+                    'question_file' => 'required|file|mimes:csv,txt,json,docx',
+                ]);
+
+                $file = $request->file('question_file');
+                $extension = $file->extension();
+                $content = file_get_contents($file->getRealPath());
+                $questions = [];
+
+                if ($extension === 'docx') {
+                    $zip = new \ZipArchive();
+                    if ($zip->open($file->getRealPath()) === true) {
+                        $xml = $zip->getFromName('word/document.xml');
+                        $zip->close();
+                        if ($xml !== false) {
+                            $content = strip_tags($xml);
+                        }
+                    }
+                }
+
+                if ($extension === 'json') {
+                    $questions = json_decode($content, true) ?: [];
+                } elseif ($extension === 'docx') {
+                    $lines = preg_split('/\r\n|\r|\n/', trim($content));
+                    $current = [];
+                    $blocks = [];
+
+                    foreach ($lines as $line) {
+                        $line = trim($line);
+                        if ($line === '') {
+                            if (!empty($current)) {
+                                $blocks[] = $current;
+                                $current = [];
+                            }
+                            continue;
+                        }
+                        $current[] = $line;
+                    }
+
+                    if (!empty($current)) {
+                        $blocks[] = $current;
+                    }
+
+                    foreach ($blocks as $block) {
+                        if (count($block) < 3) {
+                            continue;
+                        }
+
+                        $questions[] = [
+                            'type' => strtolower(str_replace(' ', '_', $block[0])),
+                            'text' => $block[1],
+                            'options' => array_map('trim', explode('|', $block[2])),
+                            'correct_options' => $block[3] ?? '',
+                            'points' => $block[4] ?? 1,
+                        ];
+                    }
+                } elseif (in_array($extension, ['csv', 'txt'], true)) {
+                    $rows = array_map('str_getcsv', explode("\n", trim($content)));
+                    $headers = array_shift($rows);
+                    foreach ($rows as $row) {
+                        if (count($row) !== count($headers)) {
+                            continue;
+                        }
+                        $questions[] = array_combine($headers, $row);
+                    }
+                }
+
+                foreach ($questions as $item) {
+                    $question = \App\Models\Question::create([
+                        'created_by' => $user->id,
+                        'type' => $item['type'] ?? 'single_choice',
+                        'text' => $item['text'] ?? 'Imported question',
+                        'explanation' => $item['explanation'] ?? null,
+                        'points' => $item['points'] ?? 1,
+                        'multiple_choice_scoring' => $item['multiple_choice_scoring'] ?? null,
+                        'correct_option_points' => $item['correct_option_points'] ?? null,
+                        'incorrect_option_penalty' => $item['incorrect_option_penalty'] ?? null,
+                        'reference_answer' => $item['reference_answer'] ?? null,
+                        'grading_rubric' => $item['grading_rubric'] ?? null,
+                        'max_words' => $item['max_words'] ?? null,
+                        'min_words' => $item['min_words'] ?? null,
+                        'metadata' => $item['metadata'] ?? null,
+                    ]);
+
+                    if (!empty($item['options']) && is_array($item['options'])) {
+                        foreach ($item['options'] as $index => $option) {
+                            DB::table('question_options')->insert([
+                                'question_id' => $question->id,
+                                'text' => $option['text'] ?? $option,
+                                'is_correct' => !empty($option['is_correct']),
+                                'order' => $index + 1,
+                                'score_percentage' => $option['score_percentage'] ?? 100,
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                        }
+                    }
+                }
+
+                return redirect()->route('examiner.questions')->with('success', 'Questions imported successfully.');
+            })->name('questions.import.store');
+
+            Route::post('/grading/{attempt}/score', function (Request $request, \App\Models\Attempt $attempt) {
+                $request->validate([
+                    'manual_score' => 'required|numeric|min:0',
+                    'results_published' => 'boolean',
+                ]);
+
+                $totalScore = $attempt->auto_score + $request->manual_score;
+                $attempt->update([
+                    'manual_score' => $request->manual_score,
+                    'total_score' => $totalScore,
+                    'passed' => $request->results_published ? true : $attempt->passed,
+                    'results_published' => $request->boolean('results_published'),
+                ]);
+
+                return redirect()->route('examiner.grading')->with('success', 'Submission graded successfully.');
+            })->name('grading.score');
+
             Route::get('/grading', function () {
                 $user = auth()->user();
                 $user->load('role');
@@ -780,7 +1130,12 @@ Route::middleware(['web'])->group(function () {
                     'role' => $user->role->slug ?? 'administrator',
                 ];
                 
-                $users = \App\Models\User::with('role')->get()->map(function($u) {
+                $usersQuery = \App\Models\User::with('role');
+                if ($user->organization_id) {
+                    $usersQuery->where('organization_id', $user->organization_id);
+                }
+
+                $users = $usersQuery->get()->map(function($u) {
                     return [
                         'id' => $u->id,
                         'first_name' => $u->first_name,
@@ -813,11 +1168,255 @@ Route::middleware(['web'])->group(function () {
                     'email' => $user->email,
                     'role' => $user->role->slug ?? 'administrator',
                 ];
-                
+
+                $userQuery = User::query();
+                $questionnaireQuery = Questionnaire::query();
+                $assignmentQuery = DB::table('questionnaire_assignments');
+
+                if ($user->organization_id) {
+                    $userQuery->where('organization_id', $user->organization_id);
+                    $questionnaireQuery->where('organization_id', $user->organization_id);
+                    $assignmentQuery->where('organization_id', $user->organization_id);
+                }
+
+                $stats = [
+                    'total_users' => $userQuery->count(),
+                    'active_students' => $userQuery->whereHas('role', function ($q) {
+                        $q->where('slug', 'student');
+                    })->where('is_active', true)->count(),
+                    'active_assignments' => $assignmentQuery->count(),
+                    'total_questionnaires' => $questionnaireQuery->count(),
+                ];
+
+                $roles = Role::all()->map(function ($role) {
+                    return [
+                        'id' => $role->id,
+                        'name' => $role->name,
+                        'slug' => $role->slug,
+                        'permission_count' => count($role->permissions ?? []),
+                    ];
+                });
+
                 return Inertia::render('Admin/Settings', [
                     'user' => $userData,
+                    'stats' => $stats,
+                    'appName' => config('app.name'),
+                    'appEnv' => config('app.env'),
+                    'phpVersion' => phpversion(),
+                    'laravelVersion' => app()->version(),
+                    'roles' => $roles,
                 ]);
             })->name('settings');
+
+            Route::post('/settings/cache-clear', function () {
+                Artisan::call('config:clear');
+                Artisan::call('cache:clear');
+                Artisan::call('route:clear');
+                Artisan::call('view:clear');
+
+                return redirect()->route('admin.settings')->with('success', 'Application cache and configuration cleared successfully.');
+            })->name('settings.cache_clear');
+
+            Route::get('/assignments', function () {
+                $user = auth()->user();
+                $user->load('role');
+                $userData = [
+                    'id' => $user->id,
+                    'username' => $user->username,
+                    'first_name' => $user->first_name,
+                    'last_name' => $user->last_name,
+                    'email' => $user->email,
+                    'role' => $user->role->slug ?? 'administrator',
+                ];
+
+                $studentsQuery = User::whereHas('role', function ($q) {
+                    $q->where('slug', 'student');
+                })->where('is_active', true);
+
+                if ($user->organization_id) {
+                    $studentsQuery->where('organization_id', $user->organization_id);
+                }
+
+                $students = $studentsQuery->orderBy('first_name')->get()->map(function ($student) {
+                    return [
+                        'id' => $student->id,
+                        'first_name' => $student->first_name,
+                        'last_name' => $student->last_name,
+                        'email' => $student->email,
+                    ];
+                });
+
+                // Allow admins to assign questionnaires only within the same organization when scoped
+                $questionnaireQuery = Questionnaire::orderBy('title');
+                if ($user->organization_id) {
+                    $questionnaireQuery->where('organization_id', $user->organization_id);
+                }
+
+                $questionnaires = $questionnaireQuery->get()->map(function ($questionnaire) {
+                    return [
+                        'id' => $questionnaire->id,
+                        'title' => $questionnaire->title,
+                        'status' => $questionnaire->status,
+                    ];
+                });
+
+                $assignments = DB::table('questionnaire_assignments as qa')
+                    ->join('users as student', 'qa.user_id', '=', 'student.id')
+                    ->join('questionnaires as q', 'qa.questionnaire_id', '=', 'q.id')
+                    ->join('users as assigner', 'qa.assigned_by', '=', 'assigner.id')
+                    ->select(
+                        'qa.id',
+                        'qa.assigned_at',
+                        'qa.due_date',
+                        'qa.is_mandatory',
+                        'qa.notes',
+                        'student.id as student_id',
+                        'student.first_name as student_first_name',
+                        'student.last_name as student_last_name',
+                        'q.id as questionnaire_id',
+                        'q.title as questionnaire_title',
+                        'assigner.first_name as assigner_first_name',
+                        'assigner.last_name as assigner_last_name'
+                    )
+                    ->when($user->organization_id, function ($query) use ($user) {
+                        $query->where('student.organization_id', $user->organization_id)
+                              ->where('qa.organization_id', $user->organization_id);
+                    })
+                    ->orderBy('qa.assigned_at', 'desc')
+                    ->get()
+                    ->map(function ($assignment) {
+                        return [
+                            'id' => $assignment->id,
+                            'assigned_at' => $assignment->assigned_at,
+                            'due_date' => $assignment->due_date,
+                            'is_mandatory' => (bool) $assignment->is_mandatory,
+                            'notes' => $assignment->notes,
+                            'student_name' => $assignment->student_first_name . ' ' . $assignment->student_last_name,
+                            'questionnaire_title' => $assignment->questionnaire_title,
+                            'assigned_by' => $assignment->assigner_first_name . ' ' . $assignment->assigner_last_name,
+                        ];
+                    });
+
+                return Inertia::render('Admin/Assignments', [
+                    'user' => $userData,
+                    'students' => $students,
+                    'questionnaires' => $questionnaires,
+                    'assignments' => $assignments,
+                ]);
+            })->name('assignments');
+
+            Route::post('/assignments', function (Request $request) {
+                $request->validate([
+                    'user_id' => 'required|exists:users,id',
+                    'questionnaire_id' => 'required|exists:questionnaires,id',
+                    'due_date' => 'nullable|date',
+                    'is_mandatory' => 'boolean',
+                    'notes' => 'nullable|string|max:1000',
+                ]);
+
+                $student = User::findOrFail($request->user_id);
+                $questionnaire = Questionnaire::findOrFail($request->questionnaire_id);
+                $assigner = auth()->user();
+
+                if ($assigner->organization_id && ($student->organization_id !== $assigner->organization_id || $questionnaire->organization_id !== $assigner->organization_id)) {
+                    return redirect()->route('admin.assignments')->withErrors(['message' => 'You can only assign questionnaires within your own organization.']);
+                }
+
+                $exists = DB::table('questionnaire_assignments')
+                    ->where('user_id', $request->user_id)
+                    ->where('questionnaire_id', $request->questionnaire_id)
+                    ->exists();
+
+                if ($exists) {
+                    return redirect()->route('admin.assignments')->with('success', 'This questionnaire is already assigned to the selected student.');
+                }
+
+                DB::table('questionnaire_assignments')->insert([
+                    'questionnaire_id' => $request->questionnaire_id,
+                    'user_id' => $request->user_id,
+                    'assigned_by' => $assigner->id,
+                    'organization_id' => $questionnaire->organization_id ?? $assigner->organization_id,
+                    'assigned_at' => now(),
+                    'due_date' => $request->due_date,
+                    'is_mandatory' => $request->boolean('is_mandatory'),
+                    'notes' => $request->notes,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                return redirect()->route('admin.assignments')->with('success', 'Questionnaire successfully assigned.');
+            })->name('assignments.store');
+
+            Route::post('/assignments/{assignment}/revoke', function ($assignment) {
+                DB::table('questionnaire_assignments')->where('id', $assignment)->delete();
+                return redirect()->route('admin.assignments')->with('success', 'Assignment revoked successfully.');
+            })->name('assignments.revoke');
+
+            Route::post('/users', function (Request $request) {
+                $request->validate([
+                    'first_name' => 'required|string|max:255',
+                    'last_name' => 'required|string|max:255',
+                    'username' => 'required|string|max:255|unique:users,username',
+                    'email' => 'required|email|max:255|unique:users,email',
+                    'role_id' => 'required|exists:roles,id',
+                    'password' => 'nullable|string|min:8',
+                ]);
+
+                User::create([
+                    'first_name' => $request->first_name,
+                    'last_name' => $request->last_name,
+                    'username' => $request->username,
+                    'email' => $request->email,
+                    'role_id' => $request->role_id,
+                    'organization_id' => auth()->user()->organization_id,
+                    'is_active' => true,
+                    'password' => Hash::make($request->password ?? 'Password123!'),
+                ]);
+
+                return redirect()->route('admin.users')->with('success', 'User created successfully.');
+            })->name('users.store');
+
+            Route::post('/users/{user}/update', function (Request $request, User $user) {
+                if (auth()->user()->organization_id && $user->organization_id !== auth()->user()->organization_id) {
+                    abort(404);
+                }
+
+                $request->validate([
+                    'first_name' => 'required|string|max:255',
+                    'last_name' => 'required|string|max:255',
+                    'username' => ['required', 'string', 'max:255', Rule::unique('users')->ignore($user->id)],
+                    'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($user->id)],
+                    'role_id' => 'required|exists:roles,id',
+                    'is_active' => 'boolean',
+                ]);
+
+                $user->update([
+                    'first_name' => $request->first_name,
+                    'last_name' => $request->last_name,
+                    'username' => $request->username,
+                    'email' => $request->email,
+                    'role_id' => $request->role_id,
+                    'is_active' => $request->boolean('is_active'),
+                ]);
+
+                return redirect()->route('admin.users')->with('success', 'User updated successfully.');
+            })->name('users.update');
+
+            Route::post('/users/{user}/toggle-status', function (User $user) {
+                if (auth()->user()->organization_id && $user->organization_id !== auth()->user()->organization_id) {
+                    abort(404);
+                }
+                $user->update(['is_active' => !$user->is_active]);
+                return redirect()->route('admin.users')->with('success', 'User status updated successfully.');
+            })->name('users.toggle_status');
+
+            Route::post('/users/{user}/delete', function (User $user) {
+                if (auth()->user()->organization_id && $user->organization_id !== auth()->user()->organization_id) {
+                    abort(404);
+                }
+                $user->delete();
+                return redirect()->route('admin.users')->with('success', 'User removed successfully.');
+            })->name('users.delete');
         });
     });
     

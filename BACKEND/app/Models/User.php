@@ -12,7 +12,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'username', 'email', 'password', 'first_name', 
-        'last_name', 'role_id', 'is_active'
+        'last_name', 'role_id', 'organization_id', 'is_active'
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -20,6 +20,16 @@ class User extends Authenticatable
     public function role()
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function organization()
+    {
+        return $this->belongsTo(Organization::class);
+    }
+
+    public function scopeForOrganization($query, self $user)
+    {
+        return $user->organization_id ? $query->where('organization_id', $user->organization_id) : $query;
     }
 
     public function hasPermission($permission)

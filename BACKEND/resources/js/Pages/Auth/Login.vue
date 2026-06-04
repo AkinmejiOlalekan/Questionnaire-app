@@ -29,15 +29,19 @@
           </div>
         </div>
 
-        <div>
+        <div class="relative">
           <input 
-            type="password" 
+            :type="showPassword ? 'text' : 'password'" 
             v-model="form.password"
             placeholder="Password"
-            class="w-full border rounded-xl px-4 py-3"
+            class="w-full border rounded-xl px-4 py-3 pr-12"
             :class="{ 'border-red-500': form.errors.password }"
             required
           />
+          <button type="button" @click="showPassword = !showPassword" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-600">
+            <span v-if="showPassword">Hide</span>
+            <span v-else>Show</span>
+          </button>
           <div v-if="form.errors.password" class="text-red-500 text-sm mt-1">
             {{ form.errors.password }}
           </div>
@@ -76,6 +80,9 @@ const form = useForm({
   password: '',
   remember: false
 })
+
+import { ref } from 'vue'
+const showPassword = ref(false)
 
 const submit = () => {
   form.post('/login', {

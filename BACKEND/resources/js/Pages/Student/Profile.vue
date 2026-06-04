@@ -25,8 +25,8 @@
       </div>
     </nav>
 
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div class="grid gap-8 lg:grid-cols-[1.2fr_1fr]">
+    <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div class="grid gap-8">
         <section class="space-y-6">
           <div class="rounded-3xl border border-slate-200 bg-white shadow-sm overflow-hidden">
             <div class="bg-gradient-to-r from-indigo-600 to-slate-900 px-8 py-10 text-white">
@@ -55,8 +55,10 @@
               </div>
 
               <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                <p class="text-xs uppercase tracking-[0.2em] text-slate-400">Professional snapshot</p>
-                <p class="mt-3 text-slate-700 leading-7">This interface is built for clarity, security, and backend persistence. Updates here are committed to your student record on save.</p>
+                <p class="text-xs uppercase tracking-[0.2em] text-slate-400">Security</p>
+                <button @click="openPasswordModal" class="mt-4 inline-flex items-center justify-center rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700">
+                  Change Password
+                </button>
               </div>
             </div>
           </div>
@@ -107,16 +109,19 @@
           </div>
         </section>
 
-        <section class="space-y-6">
-          <div class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8">
-            <div class="flex items-center justify-between gap-4 mb-6">
-              <div>
-                <p class="text-sm uppercase tracking-[0.2em] text-slate-400">Security</p>
-                <h3 class="text-2xl font-semibold text-slate-900">Change password</h3>
-              </div>
-              <span class="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-700">Secure workflow</span>
-            </div>
+      </div>
 
+      <div v-if="isPasswordModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4 py-8" @click.self="closePasswordModal">
+        <div class="w-full max-w-2xl overflow-hidden rounded-3xl bg-white shadow-2xl">
+          <div class="flex items-center justify-between border-b border-slate-200 px-6 py-5">
+            <div>
+              <p class="text-sm uppercase tracking-[0.2em] text-slate-400">Security</p>
+              <h2 class="text-2xl font-semibold text-slate-900">Change password</h2>
+            </div>
+            <button type="button" @click="closePasswordModal" class="text-sm font-semibold text-slate-500 hover:text-slate-900">Close</button>
+          </div>
+
+          <div class="p-6">
             <form @submit.prevent="updatePassword" class="space-y-5">
               <div>
                 <label class="block text-sm font-medium text-slate-700">Current password</label>
@@ -144,16 +149,14 @@
               </div>
             </form>
           </div>
-
-
-        </section>
+        </div>
       </div>
     </main>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import { router } from '@inertiajs/vue3'
 
@@ -181,6 +184,17 @@ const passwordForm = useForm({
   new_password_confirmation: '',
 })
 
+const isPasswordModalOpen = ref(false)
+
+const openPasswordModal = () => {
+  passwordForm.reset('current_password', 'new_password', 'new_password_confirmation')
+  isPasswordModalOpen.value = true
+}
+
+const closePasswordModal = () => {
+  isPasswordModalOpen.value = false
+}
+
 const saveProfile = () => {
   profileForm.post('/student/profile', {
     preserveScroll: true,
@@ -195,6 +209,7 @@ const updatePassword = () => {
     preserveScroll: true,
     onSuccess: () => {
       passwordForm.reset('current_password', 'new_password', 'new_password_confirmation')
+      closePasswordModal()
     },
   })
 }

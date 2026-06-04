@@ -9,6 +9,7 @@
             <div class="ml-10 flex space-x-4">
               <Link :href="route('admin.dashboard')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Dashboard</Link>
               <Link :href="route('admin.users')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">User Management</Link>
+              <Link :href="route('admin.assignments')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Assignments</Link>
               <Link :href="route('admin.settings')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">System Settings</Link>
             </div>
           </div>
@@ -116,9 +117,9 @@
             </div>
             <h3 class="text-lg font-semibold mb-2">Assign Questionnaires</h3>
             <p class="text-gray-600 text-sm mb-4">Assign questionnaires to students and configure retake policies.</p>
-            <button @click="manageAssignments" class="inline-block bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
+            <Link :href="route('admin.assignments')" class="inline-block bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700">
               Manage Assignments
-            </button>
+            </Link>
           </div>
         </div>
 
@@ -198,11 +199,6 @@ const getRoleBadgeClass = (role) => {
 const formatDate = (date) => {
     if (!date) return 'N/A'
     return new Date(date).toLocaleDateString()
-}
-
-const manageAssignments = () => {
-    // Navigate to assignments management
-    alert('Assignment management coming soon!')
 }
 
 const logout = () => {

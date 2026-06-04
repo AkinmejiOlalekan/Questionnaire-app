@@ -26,6 +26,9 @@ class StudentController extends Controller
         $questionnaires = Questionnaire::whereHas('assignments', function ($query) use ($user) {
             $query->where('user_id', $user->id);
         })
+        ->when($user->organization_id, function ($query) use ($user) {
+            $query->where('organization_id', $user->organization_id);
+        })
         ->where('status', 'published')
         ->where('available_from', '<=', now())
         ->where('available_until', '>=', now())
@@ -59,7 +62,15 @@ class StudentController extends Controller
     {
         $user = auth()->user();
         $questionnaire = Questionnaire::findOrFail($request->questionnaire_id);
-        
+
+        if ($user->organization_id && $questionnaire->organization_id !== $user->organization_id) {
+            return response()->json(['message' => 'You are not authorized to access this questionnaire'], 403);
+        }
+
+        if (!$questionnaire->assignments()->where('user_id', $user->id)->exists()) {
+            return response()->json(['message' => 'You are not assigned to this questionnaire'], 403);
+        }
+
         // Check availability
         if (!$questionnaire->isAvailable()) {
             return response()->json(['message' => 'Questionnaire is not available'], 403);
