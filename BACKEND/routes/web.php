@@ -141,15 +141,12 @@ Route::middleware(['web'])->group(function () {
                         ->where('questionnaire_id', $q->id)
                         ->count();
                     
-                    $now = now();
-                    $isAvailable = true;
+                    $hasSubmitted = \App\Models\Attempt::where('user_id', $user->id)
+                        ->where('questionnaire_id', $q->id)
+                        ->where('status', 'completed')
+                        ->exists();
                     
-                    if ($q->available_from && $now < $q->available_from) {
-                        $isAvailable = false;
-                    }
-                    if ($q->available_until && $now > $q->available_until) {
-                        $isAvailable = false;
-                    }
+                    $isAvailable = $q->isAvailable();
                     
                     return [
                         'id' => $q->id,
@@ -159,7 +156,7 @@ Route::middleware(['web'])->group(function () {
                         'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                         'max_attempts' => 3,
                         'attempts_used' => $attemptsUsed,
-                        'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
+                        'can_attempt' => !$hasSubmitted && $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
                         'is_available' => $isAvailable,
                         'available_from' => $q->available_from,
                         'available_until' => $q->available_until,
@@ -231,15 +228,12 @@ Route::middleware(['web'])->group(function () {
                             ->where('questionnaire_id', $q->id)
                             ->count();
                         
-                        $now = now();
-                        $isAvailable = true;
+                        $hasSubmitted = \App\Models\Attempt::where('user_id', $user->id)
+                            ->where('questionnaire_id', $q->id)
+                            ->where('status', 'completed')
+                            ->exists();
                         
-                        if ($q->available_from && $now < $q->available_from) {
-                            $isAvailable = false;
-                        }
-                        if ($q->available_until && $now > $q->available_until) {
-                            $isAvailable = false;
-                        }
+                        $isAvailable = $q->isAvailable();
                         
                         return [
                             'id' => $q->id,
@@ -249,7 +243,7 @@ Route::middleware(['web'])->group(function () {
                             'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                             'max_attempts' => 3,
                             'attempts_used' => $attemptsUsed,
-                            'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
+                            'can_attempt' => !$hasSubmitted && $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
                             'is_available' => $isAvailable,
                             'available_from' => $q->available_from,
                             'available_until' => $q->available_until,
@@ -315,15 +309,12 @@ Route::middleware(['web'])->group(function () {
                             ->where('questionnaire_id', $q->id)
                             ->count();
                         
-                        $now = now();
-                        $isAvailable = true;
+                        $hasSubmitted = \App\Models\Attempt::where('user_id', $user->id)
+                            ->where('questionnaire_id', $q->id)
+                            ->where('status', 'completed')
+                            ->exists();
                         
-                        if ($q->available_from && $now < $q->available_from) {
-                            $isAvailable = false;
-                        }
-                        if ($q->available_until && $now > $q->available_until) {
-                            $isAvailable = false;
-                        }
+                        $isAvailable = $q->isAvailable();
                         
                         return [
                             'id' => $q->id,
@@ -333,7 +324,7 @@ Route::middleware(['web'])->group(function () {
                             'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                             'max_attempts' => 3,
                             'attempts_used' => $attemptsUsed,
-                            'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
+                            'can_attempt' => !$hasSubmitted && $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
                             'is_available' => $isAvailable,
                             'available_from' => $q->available_from,
                             'available_until' => $q->available_until,
@@ -448,23 +439,97 @@ Route::middleware(['web'])->group(function () {
                     return $fail('This questionnaire is not currently available.');
                 }
                 
-                $maxAttempts = 3;
-                $attemptsUsed = \App\Models\Attempt::where('user_id', $user->id)
-                    ->where('questionnaire_id', $questionnaire->id)
-                    ->count();
-                    
-                if ($attemptsUsed >= $maxAttempts) {
-                    return $fail('You have used all ' . $maxAttempts . ' attempts for this questionnaire');
-                }
-                
                 $existingAttempt = \App\Models\Attempt::where('user_id', $user->id)
                     ->where('questionnaire_id', $questionnaire->id)
                     ->where('status', 'in_progress')
                     ->first();
-                    
+
                 if ($existingAttempt) {
-                    return redirect()->route('student.take-test', ['attempt' => $existingAttempt->id])
-                        ->with('info', 'Resuming your previous attempt');
+                    $existingAttempt->responses = json_decode($existingAttempt->progress_data, true)['responses'] ?? [];
+                    $existingAttempt->current_question_index = json_decode($existingAttempt->progress_data, true)['current_question_index'] ?? 0;
+
+                    $q = $existingAttempt->questionnaire()->with('questions.options')->first();
+                    $questions = $q->questions->map(function($question) {
+                        return [
+                            'id' => $question->id,
+                            'type' => $question->type,
+                            'text' => $question->text,
+                            'points' => $question->points,
+                            'max_words' => $question->max_words ?? null,
+                            'min_words' => $question->min_words ?? null,
+                            'options' => $question->options->map(function($opt) { return ['id' => $opt->id, 'text' => $opt->text]; })->toArray(),
+                        ];
+                    })->toArray();
+
+                    $questionnairePayload = [
+                        'id' => $q->id,
+                        'title' => $q->title,
+                        'time_limit_minutes' => $q->time_limit_minutes,
+                        'question_display_mode' => $q->question_display_mode,
+                        'questions' => $questions,
+                    ];
+
+                    return Inertia::render('Student/TakeTest', [
+                        'attempt' => $existingAttempt,
+                        'questionnaire' => $questionnairePayload,
+                        'user' => [
+                            'id' => $user->id,
+                            'username' => $user->username,
+                            'first_name' => $user->first_name,
+                            'last_name' => $user->last_name,
+                            'email' => $user->email,
+                            'role' => $user->role->slug ?? 'student',
+                        ]
+                    ]);
+                }
+
+                $maxAttempts = $questionnaire->allowed_attempts ?? 1;
+                $attemptsUsed = \App\Models\Attempt::where('user_id', $user->id)
+                    ->where('questionnaire_id', $questionnaire->id)
+                    ->count();
+
+                if ($attemptsUsed >= $maxAttempts) {
+                    return $fail('You have used all ' . $maxAttempts . ' allowed attempt(s) for this questionnaire.');
+                }
+
+
+                if ($existingAttempt) {
+                    $existingAttempt->responses = json_decode($existingAttempt->progress_data, true)['responses'] ?? [];
+                    $existingAttempt->current_question_index = json_decode($existingAttempt->progress_data, true)['current_question_index'] ?? 0;
+
+                    $q = $existingAttempt->questionnaire()->with('questions.options')->first();
+                    $questions = $q->questions->map(function($question) {
+                        return [
+                            'id' => $question->id,
+                            'type' => $question->type,
+                            'text' => $question->text,
+                            'points' => $question->points,
+                            'max_words' => $question->max_words ?? null,
+                            'min_words' => $question->min_words ?? null,
+                            'options' => $question->options->map(function($opt) { return ['id' => $opt->id, 'text' => $opt->text]; })->toArray(),
+                        ];
+                    })->toArray();
+
+                    $questionnairePayload = [
+                        'id' => $q->id,
+                        'title' => $q->title,
+                        'time_limit_minutes' => $q->time_limit_minutes,
+                        'question_display_mode' => $q->question_display_mode,
+                        'questions' => $questions,
+                    ];
+
+                    return Inertia::render('Student/TakeTest', [
+                        'attempt' => $existingAttempt,
+                        'questionnaire' => $questionnairePayload,
+                        'user' => [
+                            'id' => $user->id,
+                            'username' => $user->username,
+                            'first_name' => $user->first_name,
+                            'last_name' => $user->last_name,
+                            'email' => $user->email,
+                            'role' => $user->role->slug ?? 'student',
+                        ]
+                    ]);
                 }
                 
                 $attemptNumber = $attemptsUsed + 1;
@@ -478,16 +543,60 @@ Route::middleware(['web'])->group(function () {
                     'progress_data' => json_encode(['current_question_index' => 0, 'responses' => []]),
                 ]);
                 
-                return redirect()->route('student.take-test', ['attempt' => $attempt->id])
-                    ->with('success', 'Test started successfully!');
+                $attempt->responses = [];
+                $attempt->current_question_index = 0;
+
+                $q = $questionnaire->load('questions.options');
+                $questions = $q->questions->map(function($question) {
+                    return [
+                        'id' => $question->id,
+                        'type' => $question->type,
+                        'text' => $question->text,
+                        'points' => $question->points,
+                        'max_words' => $question->max_words ?? null,
+                        'min_words' => $question->min_words ?? null,
+                        'options' => $question->options->map(function($opt) { return ['id' => $opt->id, 'text' => $opt->text]; })->toArray(),
+                    ];
+                })->toArray();
+
+                $questionnairePayload = [
+                    'id' => $q->id,
+                    'title' => $q->title,
+                    'time_limit_minutes' => $q->time_limit_minutes,
+                    'question_display_mode' => $q->question_display_mode,
+                    'questions' => $questions,
+                ];
+
+                return Inertia::render('Student/TakeTest', [
+                    'attempt' => $attempt,
+                    'questionnaire' => $questionnairePayload,
+                    'user' => [
+                        'id' => $user->id,
+                        'username' => $user->username,
+                        'first_name' => $user->first_name,
+                        'last_name' => $user->last_name,
+                        'email' => $user->email,
+                        'role' => $user->role->slug ?? 'student',
+                    ]
+                ]);
             })->name('attempts.start');
             
             // Save progress route
             Route::post('/attempts/{attempt}/save-progress', function (Request $request, $attemptId) {
                 $attempt = \App\Models\Attempt::findOrFail($attemptId);
                 
-                if ($attempt->user_id !== auth()->id()) {
+                if ($attempt->user_id != auth()->id()) {
+                    if ($request->header('X-Inertia')) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'Unauthorized']);
+                    }
                     return response()->json(['error' => 'Unauthorized'], 403);
+                }
+
+                if (!$attempt->questionnaire->isAvailable()) {
+                    if ($request->header('X-Inertia')) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not currently available.']);
+                    }
+                    return response()->json(['error' => 'This questionnaire is not currently available.'], 403);
                 }
                 
                 $progressData = json_decode($attempt->progress_data, true) ?? [];
@@ -505,8 +614,18 @@ Route::middleware(['web'])->group(function () {
             Route::post('/attempts/{attempt}/complete', function (Request $request, $attemptId) {
                 $attempt = \App\Models\Attempt::findOrFail($attemptId);
                 
-                if ($attempt->user_id !== auth()->id()) {
+                if ($attempt->user_id != auth()->id()) {
+                    if ($request->header('X-Inertia')) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'Unauthorized']);
+                    }
                     return response()->json(['error' => 'Unauthorized'], 403);
+                }
+
+                if (!$attempt->questionnaire->isAvailable()) {
+                    if ($request->header('X-Inertia')) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not currently available.']);
+                    }
+                    return response()->json(['error' => 'This questionnaire is not currently available.'], 403);
                 }
                 
                 // Calculate score based on responses
@@ -558,16 +677,25 @@ Route::middleware(['web'])->group(function () {
                     'time_spent_seconds' => $request->time_spent_seconds ?? null,
                 ]);
                 
+                // Use POST-Redirect-GET: redirect to results so Inertia performs a GET and renders properly
                 return redirect()->route('student.results')->with('success', 'Test submitted successfully! Your score: ' . round($finalScore, 2) . '%');
             })->name('attempts.complete');
 
             Route::get('/take/{attempt}', function ($attemptId) {
                 $user = auth()->user();
                 $user->load('role');
-                $attempt = \App\Models\Attempt::with('questionnaire.questions')->findOrFail($attemptId);
+                $attempt = \App\Models\Attempt::with(['questionnaire.questions.options'])->findOrFail($attemptId);
                 
                 if ($attempt->user_id !== $user->id) {
                     return redirect()->route('student.dashboard')->withErrors(['error' => 'Unauthorized access']);
+                }
+
+                if ($attempt->status !== 'in_progress') {
+                    return redirect()->route('student.dashboard')->withErrors(['error' => 'This attempt is no longer active.']);
+                }
+
+                if (!$attempt->questionnaire->isAvailable()) {
+                    return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not currently available.']);
                 }
                 
                 $userData = [
@@ -586,10 +714,34 @@ Route::middleware(['web'])->group(function () {
                 // Attach responses to attempt for the view
                 $attempt->responses = $responses;
                 $attempt->current_question_index = $currentQuestionIndex;
-                
+
+                // Normalize questionnaire payload to plain arrays the front-end expects
+                $q = $attempt->questionnaire;
+                $questions = $q->questions->map(function($question) {
+                    return [
+                        'id' => $question->id,
+                        'type' => $question->type,
+                        'text' => $question->text,
+                        'points' => $question->points,
+                        'max_words' => $question->max_words ?? null,
+                        'min_words' => $question->min_words ?? null,
+                        'options' => $question->options->map(function($opt) {
+                            return ['id' => $opt->id, 'text' => $opt->text];
+                        })->toArray(),
+                    ];
+                })->toArray();
+
+                $questionnairePayload = [
+                    'id' => $q->id,
+                    'title' => $q->title,
+                    'time_limit_minutes' => $q->time_limit_minutes,
+                    'question_display_mode' => $q->question_display_mode,
+                    'questions' => $questions,
+                ];
+
                 return Inertia::render('Student/TakeTest', [
                     'attempt' => $attempt,
-                    'questionnaire' => $attempt->questionnaire,
+                    'questionnaire' => $questionnairePayload,
                     'user' => $userData
                 ]);
             })->name('take-test');
@@ -796,6 +948,7 @@ Route::middleware(['web'])->group(function () {
                     'available_until' => 'nullable|date|after_or_equal:available_from',
                     'status' => 'required|in:draft,published',
                     'passing_score' => 'nullable|numeric|min:0',
+                    'allowed_attempts' => 'nullable|integer|min:1',
                 ]);
 
                 $questionnaire->update([
@@ -807,6 +960,7 @@ Route::middleware(['web'])->group(function () {
                     'available_from' => $request->available_from,
                     'available_until' => $request->available_until,
                     'passing_score' => $request->passing_score,
+                    'allowed_attempts' => $request->allowed_attempts ?? 1,
                 ]);
 
                 return redirect()->route('examiner.questionnaires')->with('success', 'Questionnaire updated successfully.');
@@ -898,17 +1052,56 @@ Route::middleware(['web'])->group(function () {
             Route::post('/questions/import', function (Request $request) {
                 $user = auth()->user();
                 $request->validate([
-                    'question_file' => 'required|file|mimes:csv,txt,json,docx',
+                    'question_file' => 'required_without:question_file_url|file|mimes:csv,txt,json,docx',
+                    'question_file_url' => 'required_without:question_file|nullable|url',
                 ]);
 
-                $file = $request->file('question_file');
-                $extension = $file->extension();
-                $content = file_get_contents($file->getRealPath());
                 $questions = [];
+                $content = '';
+                $extension = null;
+                $tempDocxPath = null;
+
+                if ($request->hasFile('question_file')) {
+                    $file = $request->file('question_file');
+                    $extension = strtolower($file->extension());
+                    $content = file_get_contents($file->getRealPath());
+                    $filePath = $file->getRealPath();
+                } else {
+                    $url = $request->input('question_file_url');
+                    $response = \Illuminate\Support\Facades\Http::timeout(20)->get($url);
+                    if (! $response->successful()) {
+                        return redirect()->route('examiner.questions.import')
+                            ->withErrors(['question_file_url' => 'Unable to fetch the cloud file. Ensure the file URL is publicly accessible.']);
+                    }
+                    $content = $response->body();
+                    $extension = strtolower(pathinfo(parse_url($url, PHP_URL_PATH) ?? '', PATHINFO_EXTENSION));
+
+                    if (! $extension) {
+                        $contentType = strtolower($response->header('Content-Type', ''));
+                        if (str_contains($contentType, 'json')) {
+                            $extension = 'json';
+                        } elseif (str_contains($contentType, 'officedocument.wordprocessingml.document') || str_contains($contentType, 'zip')) {
+                            $extension = 'docx';
+                        } elseif (str_contains($contentType, 'csv') || str_contains($contentType, 'text/plain')) {
+                            $extension = 'csv';
+                        }
+                    }
+
+                    if ($extension === 'docx') {
+                        $tempDocxPath = tempnam(sys_get_temp_dir(), 'docx');
+                        file_put_contents($tempDocxPath, $content);
+                        $filePath = $tempDocxPath;
+                    }
+                }
+
+                if (! in_array($extension, ['csv', 'txt', 'json', 'docx'], true)) {
+                    return redirect()->route('examiner.questions.import')
+                        ->withErrors(['question_file_url' => 'Unsupported file format. Only CSV, JSON, and DOCX are supported.']);
+                }
 
                 if ($extension === 'docx') {
                     $zip = new \ZipArchive();
-                    if ($zip->open($file->getRealPath()) === true) {
+                    if ($zip->open($filePath) === true) {
                         $xml = $zip->getFromName('word/document.xml');
                         $zip->close();
                         if ($xml !== false) {
@@ -927,7 +1120,7 @@ Route::middleware(['web'])->group(function () {
                     foreach ($lines as $line) {
                         $line = trim($line);
                         if ($line === '') {
-                            if (!empty($current)) {
+                            if (! empty($current)) {
                                 $blocks[] = $current;
                                 $current = [];
                             }
@@ -936,7 +1129,7 @@ Route::middleware(['web'])->group(function () {
                         $current[] = $line;
                     }
 
-                    if (!empty($current)) {
+                    if (! empty($current)) {
                         $blocks[] = $current;
                     }
 
@@ -981,12 +1174,12 @@ Route::middleware(['web'])->group(function () {
                         'metadata' => $item['metadata'] ?? null,
                     ]);
 
-                    if (!empty($item['options']) && is_array($item['options'])) {
+                    if (! empty($item['options']) && is_array($item['options'])) {
                         foreach ($item['options'] as $index => $option) {
                             DB::table('question_options')->insert([
                                 'question_id' => $question->id,
                                 'text' => $option['text'] ?? $option,
-                                'is_correct' => !empty($option['is_correct']),
+                                'is_correct' => ! empty($option['is_correct']),
                                 'order' => $index + 1,
                                 'score_percentage' => $option['score_percentage'] ?? 100,
                                 'created_at' => now(),
@@ -994,6 +1187,10 @@ Route::middleware(['web'])->group(function () {
                             ]);
                         }
                     }
+                }
+
+                if ($tempDocxPath) {
+                    @unlink($tempDocxPath);
                 }
 
                 return redirect()->route('examiner.questions')->with('success', 'Questions imported successfully.');

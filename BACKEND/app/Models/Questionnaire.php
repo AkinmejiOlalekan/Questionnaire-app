@@ -15,7 +15,7 @@ class Questionnaire extends Model
         'question_display_mode', 'questions_per_page',
         'shuffle_questions', 'shuffle_options',
         'show_mcq_score_immediately', 'allow_back_navigation',
-        'passing_score', 'created_by', 'organization_id'
+        'passing_score', 'allowed_attempts', 'created_by', 'organization_id'
     ];
 
     protected $casts = [
@@ -25,6 +25,7 @@ class Questionnaire extends Model
         'shuffle_options' => 'boolean',
         'show_mcq_score_immediately' => 'boolean',
         'allow_back_navigation' => 'boolean',
+        'allowed_attempts' => 'integer',
     ];
 
     public function creator()
@@ -67,9 +68,27 @@ class Questionnaire extends Model
     public function isAvailable()
     {
         $now = now();
-        return $this->status === 'published' 
-            && $now >= $this->available_from 
-            && $now <= $this->available_until;
+
+        $fromTs = $this->parseTimestamp($this->available_from);
+        $untilTs = $this->parseTimestamp($this->available_until);
+
+        $fromOk = $fromTs ? $now->getTimestamp() >= $fromTs : true;
+        $untilOk = $untilTs ? $now->getTimestamp() <= $untilTs : true;
+
+        return $this->status === 'published' && $fromOk && $untilOk;
+    }
+
+    protected function parseTimestamp($value)
+    {
+        if (!$value) return null;
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->getTimestamp();
+        }
+
+        $ts = strtotime((string) $value);
+
+        return $ts === false || $ts <= 0 ? null : $ts;
     }
 
     public function getTotalPoints()

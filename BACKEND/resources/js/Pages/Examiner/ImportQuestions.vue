@@ -32,17 +32,39 @@
 
       <form @submit.prevent="submitForm" enctype="multipart/form-data" class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 space-y-6">
         <div>
+          <p class="text-sm font-medium text-slate-700">Source</p>
+          <div class="mt-3 flex gap-4">
+            <label class="inline-flex items-center gap-2 text-slate-700">
+              <input type="radio" value="local" v-model="importSource" @change="handleSourceChange('local')" class="form-radio text-indigo-600" />
+              Local upload
+            </label>
+            <label class="inline-flex items-center gap-2 text-slate-700">
+              <input type="radio" value="cloud" v-model="importSource" @change="handleSourceChange('cloud')" class="form-radio text-indigo-600" />
+              Cloud file URL
+            </label>
+          </div>
+        </div>
+
+        <div v-if="importSource === 'local'">
           <label class="block text-sm font-medium text-slate-700">Upload a file</label>
           <input type="file" accept=".csv,.json,.docx" @change="handleFileChange" class="mt-2 block w-full text-slate-900" />
           <p v-if="form.errors.question_file" class="mt-1 text-sm text-rose-600">{{ form.errors.question_file }}</p>
           <p v-if="selectedFileName" class="mt-2 text-sm text-slate-600">Selected file: {{ selectedFileName }}</p>
         </div>
 
+        <div v-if="importSource === 'cloud'">
+          <label class="block text-sm font-medium text-slate-700">Cloud file URL</label>
+          <input type="url" v-model="form.question_file_url" placeholder="https://example.com/questions.csv" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
+          <p v-if="form.errors.question_file_url" class="mt-1 text-sm text-rose-600">{{ form.errors.question_file_url }}</p>
+          <p class="mt-2 text-sm text-slate-600">Paste a publicly accessible URL to your supported CSV, JSON, or DOCX file.</p>
+        </div>
+
         <div class="rounded-3xl border border-slate-200 bg-slate-50 p-6">
           <p class="text-sm font-semibold text-slate-900">Supported formats</p>
           <ul class="mt-3 space-y-2 text-sm text-slate-600">
-            <li>• CSV — header row plus fields like <code>type</code>, <code>question_text</code>, <code>points</code>, <code>options</code>, <code>correct_options</code></li>
-            <li>• DOCX — plain text blocks with one question per block, separated by blank lines</li>
+            <li>• CSV — header row plus fields like <code>type</code>, <code>text</code>, <code>points</code>, <code>options</code>, <code>correct_options</code></li>
+            <li>• JSON — an array of question objects with the same field names</li>
+            <li>• DOCX — plain text question blocks separated by blank lines</li>
           </ul>
           <p class="mt-3 text-sm text-slate-500">For DOCX, use a simple structure such as:</p>
           <pre class="mt-2 rounded-2xl bg-white p-4 text-xs text-slate-600"><code>single_choice
@@ -50,11 +72,11 @@ Question text
 Option A|Option B|Option C
 1
 1</code></pre>
-          <p class="mt-3 text-sm text-slate-500">This keeps the imported questions clear and readable for your device or cloud files.</p>
+          <p class="mt-3 text-sm text-slate-500">You can import from your device or any cloud file URL that exposes a supported file format.</p>
         </div>
 
         <div class="flex justify-end">
-          <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-green-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-green-700 disabled:opacity-50" :disabled="form.processing || !selectedFile">
+          <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-green-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-green-700 disabled:opacity-50" :disabled="form.processing || (importSource === 'local' ? !selectedFile : !form.question_file_url)">
             {{ form.processing ? 'Importing...' : 'Import questions' }}
           </button>
         </div>
@@ -72,11 +94,27 @@ const props = defineProps({
 })
 
 const form = useForm({
+  import_source: 'local',
   question_file: null,
+  question_file_url: '',
 })
 
+const importSource = ref('local')
 const selectedFile = ref(null)
 const selectedFileName = ref('')
+
+const handleSourceChange = (source) => {
+  importSource.value = source
+  form.import_source = source
+
+  if (source === 'local') {
+    form.question_file_url = ''
+  } else {
+    selectedFile.value = null
+    selectedFileName.value = ''
+    form.question_file = null
+  }
+}
 
 const handleFileChange = (event) => {
   const file = event.target.files[0]
