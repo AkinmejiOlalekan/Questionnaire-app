@@ -141,15 +141,12 @@ Route::middleware(['web'])->group(function () {
                         ->where('questionnaire_id', $q->id)
                         ->count();
                     
-                    $now = now();
-                    $isAvailable = true;
+                    $hasSubmitted = \App\Models\Attempt::where('user_id', $user->id)
+                        ->where('questionnaire_id', $q->id)
+                        ->where('status', 'completed')
+                        ->exists();
                     
-                    if ($q->available_from && $now < $q->available_from) {
-                        $isAvailable = false;
-                    }
-                    if ($q->available_until && $now > $q->available_until) {
-                        $isAvailable = false;
-                    }
+                    $isAvailable = $q->isAvailable();
                     
                     return [
                         'id' => $q->id,
@@ -159,7 +156,7 @@ Route::middleware(['web'])->group(function () {
                         'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                         'max_attempts' => 3,
                         'attempts_used' => $attemptsUsed,
-                        'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
+                        'can_attempt' => !$hasSubmitted && $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
                         'is_available' => $isAvailable,
                         'available_from' => $q->available_from,
                         'available_until' => $q->available_until,
@@ -231,15 +228,12 @@ Route::middleware(['web'])->group(function () {
                             ->where('questionnaire_id', $q->id)
                             ->count();
                         
-                        $now = now();
-                        $isAvailable = true;
+                        $hasSubmitted = \App\Models\Attempt::where('user_id', $user->id)
+                            ->where('questionnaire_id', $q->id)
+                            ->where('status', 'completed')
+                            ->exists();
                         
-                        if ($q->available_from && $now < $q->available_from) {
-                            $isAvailable = false;
-                        }
-                        if ($q->available_until && $now > $q->available_until) {
-                            $isAvailable = false;
-                        }
+                        $isAvailable = $q->isAvailable();
                         
                         return [
                             'id' => $q->id,
@@ -249,7 +243,7 @@ Route::middleware(['web'])->group(function () {
                             'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                             'max_attempts' => 3,
                             'attempts_used' => $attemptsUsed,
-                            'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
+                            'can_attempt' => !$hasSubmitted && $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
                             'is_available' => $isAvailable,
                             'available_from' => $q->available_from,
                             'available_until' => $q->available_until,
@@ -315,15 +309,12 @@ Route::middleware(['web'])->group(function () {
                             ->where('questionnaire_id', $q->id)
                             ->count();
                         
-                        $now = now();
-                        $isAvailable = true;
+                        $hasSubmitted = \App\Models\Attempt::where('user_id', $user->id)
+                            ->where('questionnaire_id', $q->id)
+                            ->where('status', 'completed')
+                            ->exists();
                         
-                        if ($q->available_from && $now < $q->available_from) {
-                            $isAvailable = false;
-                        }
-                        if ($q->available_until && $now > $q->available_until) {
-                            $isAvailable = false;
-                        }
+                        $isAvailable = $q->isAvailable();
                         
                         return [
                             'id' => $q->id,
@@ -333,7 +324,7 @@ Route::middleware(['web'])->group(function () {
                             'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                             'max_attempts' => 3,
                             'attempts_used' => $attemptsUsed,
-                            'can_attempt' => $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
+                            'can_attempt' => !$hasSubmitted && $attemptsUsed < 3 && $isAvailable && $q->status === 'published',
                             'is_available' => $isAvailable,
                             'available_from' => $q->available_from,
                             'available_until' => $q->available_until,
@@ -448,23 +439,97 @@ Route::middleware(['web'])->group(function () {
                     return $fail('This questionnaire is not currently available.');
                 }
                 
-                $maxAttempts = 3;
-                $attemptsUsed = \App\Models\Attempt::where('user_id', $user->id)
-                    ->where('questionnaire_id', $questionnaire->id)
-                    ->count();
-                    
-                if ($attemptsUsed >= $maxAttempts) {
-                    return $fail('You have used all ' . $maxAttempts . ' attempts for this questionnaire');
-                }
-                
                 $existingAttempt = \App\Models\Attempt::where('user_id', $user->id)
                     ->where('questionnaire_id', $questionnaire->id)
                     ->where('status', 'in_progress')
                     ->first();
-                    
+
                 if ($existingAttempt) {
-                    return redirect()->route('student.take-test', ['attempt' => $existingAttempt->id])
-                        ->with('info', 'Resuming your previous attempt');
+                    $existingAttempt->responses = json_decode($existingAttempt->progress_data, true)['responses'] ?? [];
+                    $existingAttempt->current_question_index = json_decode($existingAttempt->progress_data, true)['current_question_index'] ?? 0;
+
+                    $q = $existingAttempt->questionnaire()->with('questions.options')->first();
+                    $questions = $q->questions->map(function($question) {
+                        return [
+                            'id' => $question->id,
+                            'type' => $question->type,
+                            'text' => $question->text,
+                            'points' => $question->points,
+                            'max_words' => $question->max_words ?? null,
+                            'min_words' => $question->min_words ?? null,
+                            'options' => $question->options->map(function($opt) { return ['id' => $opt->id, 'text' => $opt->text]; })->toArray(),
+                        ];
+                    })->toArray();
+
+                    $questionnairePayload = [
+                        'id' => $q->id,
+                        'title' => $q->title,
+                        'time_limit_minutes' => $q->time_limit_minutes,
+                        'question_display_mode' => $q->question_display_mode,
+                        'questions' => $questions,
+                    ];
+
+                    return Inertia::render('Student/TakeTest', [
+                        'attempt' => $existingAttempt,
+                        'questionnaire' => $questionnairePayload,
+                        'user' => [
+                            'id' => $user->id,
+                            'username' => $user->username,
+                            'first_name' => $user->first_name,
+                            'last_name' => $user->last_name,
+                            'email' => $user->email,
+                            'role' => $user->role->slug ?? 'student',
+                        ]
+                    ]);
+                }
+
+                $maxAttempts = $questionnaire->allowed_attempts ?? 1;
+                $attemptsUsed = \App\Models\Attempt::where('user_id', $user->id)
+                    ->where('questionnaire_id', $questionnaire->id)
+                    ->count();
+
+                if ($attemptsUsed >= $maxAttempts) {
+                    return $fail('You have used all ' . $maxAttempts . ' allowed attempt(s) for this questionnaire.');
+                }
+
+
+                if ($existingAttempt) {
+                    $existingAttempt->responses = json_decode($existingAttempt->progress_data, true)['responses'] ?? [];
+                    $existingAttempt->current_question_index = json_decode($existingAttempt->progress_data, true)['current_question_index'] ?? 0;
+
+                    $q = $existingAttempt->questionnaire()->with('questions.options')->first();
+                    $questions = $q->questions->map(function($question) {
+                        return [
+                            'id' => $question->id,
+                            'type' => $question->type,
+                            'text' => $question->text,
+                            'points' => $question->points,
+                            'max_words' => $question->max_words ?? null,
+                            'min_words' => $question->min_words ?? null,
+                            'options' => $question->options->map(function($opt) { return ['id' => $opt->id, 'text' => $opt->text]; })->toArray(),
+                        ];
+                    })->toArray();
+
+                    $questionnairePayload = [
+                        'id' => $q->id,
+                        'title' => $q->title,
+                        'time_limit_minutes' => $q->time_limit_minutes,
+                        'question_display_mode' => $q->question_display_mode,
+                        'questions' => $questions,
+                    ];
+
+                    return Inertia::render('Student/TakeTest', [
+                        'attempt' => $existingAttempt,
+                        'questionnaire' => $questionnairePayload,
+                        'user' => [
+                            'id' => $user->id,
+                            'username' => $user->username,
+                            'first_name' => $user->first_name,
+                            'last_name' => $user->last_name,
+                            'email' => $user->email,
+                            'role' => $user->role->slug ?? 'student',
+                        ]
+                    ]);
                 }
                 
                 $attemptNumber = $attemptsUsed + 1;
@@ -478,16 +543,60 @@ Route::middleware(['web'])->group(function () {
                     'progress_data' => json_encode(['current_question_index' => 0, 'responses' => []]),
                 ]);
                 
-                return redirect()->route('student.take-test', ['attempt' => $attempt->id])
-                    ->with('success', 'Test started successfully!');
+                $attempt->responses = [];
+                $attempt->current_question_index = 0;
+
+                $q = $questionnaire->load('questions.options');
+                $questions = $q->questions->map(function($question) {
+                    return [
+                        'id' => $question->id,
+                        'type' => $question->type,
+                        'text' => $question->text,
+                        'points' => $question->points,
+                        'max_words' => $question->max_words ?? null,
+                        'min_words' => $question->min_words ?? null,
+                        'options' => $question->options->map(function($opt) { return ['id' => $opt->id, 'text' => $opt->text]; })->toArray(),
+                    ];
+                })->toArray();
+
+                $questionnairePayload = [
+                    'id' => $q->id,
+                    'title' => $q->title,
+                    'time_limit_minutes' => $q->time_limit_minutes,
+                    'question_display_mode' => $q->question_display_mode,
+                    'questions' => $questions,
+                ];
+
+                return Inertia::render('Student/TakeTest', [
+                    'attempt' => $attempt,
+                    'questionnaire' => $questionnairePayload,
+                    'user' => [
+                        'id' => $user->id,
+                        'username' => $user->username,
+                        'first_name' => $user->first_name,
+                        'last_name' => $user->last_name,
+                        'email' => $user->email,
+                        'role' => $user->role->slug ?? 'student',
+                    ]
+                ]);
             })->name('attempts.start');
             
             // Save progress route
             Route::post('/attempts/{attempt}/save-progress', function (Request $request, $attemptId) {
                 $attempt = \App\Models\Attempt::findOrFail($attemptId);
                 
-                if ($attempt->user_id !== auth()->id()) {
+                if ($attempt->user_id != auth()->id()) {
+                    if ($request->header('X-Inertia')) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'Unauthorized']);
+                    }
                     return response()->json(['error' => 'Unauthorized'], 403);
+                }
+
+                if (!$attempt->questionnaire->isAvailable()) {
+                    if ($request->header('X-Inertia')) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not currently available.']);
+                    }
+                    return response()->json(['error' => 'This questionnaire is not currently available.'], 403);
                 }
                 
                 $progressData = json_decode($attempt->progress_data, true) ?? [];
@@ -505,8 +614,18 @@ Route::middleware(['web'])->group(function () {
             Route::post('/attempts/{attempt}/complete', function (Request $request, $attemptId) {
                 $attempt = \App\Models\Attempt::findOrFail($attemptId);
                 
-                if ($attempt->user_id !== auth()->id()) {
+                if ($attempt->user_id != auth()->id()) {
+                    if ($request->header('X-Inertia')) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'Unauthorized']);
+                    }
                     return response()->json(['error' => 'Unauthorized'], 403);
+                }
+
+                if (!$attempt->questionnaire->isAvailable()) {
+                    if ($request->header('X-Inertia')) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not currently available.']);
+                    }
+                    return response()->json(['error' => 'This questionnaire is not currently available.'], 403);
                 }
                 
                 // Calculate score based on responses
@@ -558,16 +677,25 @@ Route::middleware(['web'])->group(function () {
                     'time_spent_seconds' => $request->time_spent_seconds ?? null,
                 ]);
                 
+                // Use POST-Redirect-GET: redirect to results so Inertia performs a GET and renders properly
                 return redirect()->route('student.results')->with('success', 'Test submitted successfully! Your score: ' . round($finalScore, 2) . '%');
             })->name('attempts.complete');
 
             Route::get('/take/{attempt}', function ($attemptId) {
                 $user = auth()->user();
                 $user->load('role');
-                $attempt = \App\Models\Attempt::with('questionnaire.questions')->findOrFail($attemptId);
+                $attempt = \App\Models\Attempt::with(['questionnaire.questions.options'])->findOrFail($attemptId);
                 
                 if ($attempt->user_id !== $user->id) {
                     return redirect()->route('student.dashboard')->withErrors(['error' => 'Unauthorized access']);
+                }
+
+                if ($attempt->status !== 'in_progress') {
+                    return redirect()->route('student.dashboard')->withErrors(['error' => 'This attempt is no longer active.']);
+                }
+
+                if (!$attempt->questionnaire->isAvailable()) {
+                    return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not currently available.']);
                 }
                 
                 $userData = [
@@ -586,10 +714,34 @@ Route::middleware(['web'])->group(function () {
                 // Attach responses to attempt for the view
                 $attempt->responses = $responses;
                 $attempt->current_question_index = $currentQuestionIndex;
-                
+
+                // Normalize questionnaire payload to plain arrays the front-end expects
+                $q = $attempt->questionnaire;
+                $questions = $q->questions->map(function($question) {
+                    return [
+                        'id' => $question->id,
+                        'type' => $question->type,
+                        'text' => $question->text,
+                        'points' => $question->points,
+                        'max_words' => $question->max_words ?? null,
+                        'min_words' => $question->min_words ?? null,
+                        'options' => $question->options->map(function($opt) {
+                            return ['id' => $opt->id, 'text' => $opt->text];
+                        })->toArray(),
+                    ];
+                })->toArray();
+
+                $questionnairePayload = [
+                    'id' => $q->id,
+                    'title' => $q->title,
+                    'time_limit_minutes' => $q->time_limit_minutes,
+                    'question_display_mode' => $q->question_display_mode,
+                    'questions' => $questions,
+                ];
+
                 return Inertia::render('Student/TakeTest', [
                     'attempt' => $attempt,
-                    'questionnaire' => $attempt->questionnaire,
+                    'questionnaire' => $questionnairePayload,
                     'user' => $userData
                 ]);
             })->name('take-test');
@@ -715,7 +867,8 @@ Route::middleware(['web'])->group(function () {
                 
                 return Inertia::render('Examiner/Questions', [
                     'user' => $userData,
-                    'questions' => $questions
+                    'questions' => $questions,
+                    'success' => session('success'),
                 ]);
             })->name('questions');
 
@@ -756,7 +909,7 @@ Route::middleware(['web'])->group(function () {
                     ],
                     'questionnaire' => $questionnaire,
                 ]);
-            })->name('examiner.questionnaires.show');
+            })->name('questionnaires.show');
 
             Route::get('/questionnaires/{id}/edit', function ($id) {
                 $user = auth()->user();
@@ -777,7 +930,7 @@ Route::middleware(['web'])->group(function () {
                     ],
                     'questionnaire' => $questionnaire,
                 ]);
-            })->name('examiner.questionnaires.edit');
+            })->name('questionnaires.edit');
 
             Route::put('/questionnaires/{id}', function (Request $request, $id) {
                 $user = auth()->user();
@@ -796,6 +949,7 @@ Route::middleware(['web'])->group(function () {
                     'available_until' => 'nullable|date|after_or_equal:available_from',
                     'status' => 'required|in:draft,published',
                     'passing_score' => 'nullable|numeric|min:0',
+                    'allowed_attempts' => 'nullable|integer|min:1',
                 ]);
 
                 $questionnaire->update([
@@ -807,6 +961,7 @@ Route::middleware(['web'])->group(function () {
                     'available_from' => $request->available_from,
                     'available_until' => $request->available_until,
                     'passing_score' => $request->passing_score,
+                    'allowed_attempts' => $request->allowed_attempts ?? 1,
                 ]);
 
                 return redirect()->route('examiner.questionnaires')->with('success', 'Questionnaire updated successfully.');
@@ -898,21 +1053,208 @@ Route::middleware(['web'])->group(function () {
             Route::post('/questions/import', function (Request $request) {
                 $user = auth()->user();
                 $request->validate([
-                    'question_file' => 'required|file|mimes:csv,txt,json,docx',
+                    'question_file' => 'required_without:question_file_url|file|mimes:csv,txt,json,docx',
+                    'question_file_url' => 'required_without:question_file|nullable|url',
                 ]);
 
-                $file = $request->file('question_file');
-                $extension = $file->extension();
-                $content = file_get_contents($file->getRealPath());
                 $questions = [];
+                $content = '';
+                $extension = null;
+                $tempDocxPath = null;
+
+                $allowedQuestionTypes = ['single_choice', 'multiple_choice', 'free_text'];
+
+                $normalizeType = function ($type) use ($allowedQuestionTypes) {
+                    if (! is_string($type) || trim($type) === '') {
+                        return null;
+                    }
+
+                    $value = strtolower(trim($type));
+                    $value = preg_replace('/[\s\-]+/', '_', $value);
+                    $value = trim($value, '_');
+
+                    $aliases = [
+                        'singlechoice' => 'single_choice',
+                        'single_choice' => 'single_choice',
+                        'single-choice' => 'single_choice',
+                        'single choice' => 'single_choice',
+                        'multiplechoice' => 'multiple_choice',
+                        'multiple_choice' => 'multiple_choice',
+                        'multiple-choice' => 'multiple_choice',
+                        'multiple choice' => 'multiple_choice',
+                        'freetext' => 'free_text',
+                        'free_text' => 'free_text',
+                        'free-text' => 'free_text',
+                        'free text' => 'free_text',
+                    ];
+
+                    if (isset($aliases[$value])) {
+                        return $aliases[$value];
+                    }
+
+                    return in_array($value, $allowedQuestionTypes, true) ? $value : null;
+                };
+
+                $normalizeNumber = function ($value, $default = null, $integer = false) {
+                    if (is_numeric($value)) {
+                        return $integer ? (int) $value : (float) $value;
+                    }
+
+                    if (is_string($value)) {
+                        $value = trim($value);
+                        if ($integer && preg_match('/^-?\d+$/', $value)) {
+                            return (int) $value;
+                        }
+                        if (preg_match('/^-?\d+(?:\.\d+)?$/', $value)) {
+                            return $integer ? (int) $value : (float) $value;
+                        }
+                    }
+
+                    return $default;
+                };
+
+                $normalizeOptions = function ($options) {
+                    if (is_array($options)) {
+                        return array_values(array_filter(array_map(function ($option) {
+                            if (is_string($option)) {
+                                $o = preg_replace('/^\s*\d+\.\s*/', '', $option); // strip numeric prefixes like "1. "
+                                $o = preg_replace('/^[A-Z]\)\s*/', '', $o);
+                                $o = preg_replace('/^[A-Z]\.\s*/', '', $o);
+                                return trim($o);
+                            }
+                            if (is_array($option) && isset($option['text'])) {
+                                $text = preg_replace('/^\s*\d+\.\s*/', '', $option['text']);
+                                $text = preg_replace('/^[A-Z]\)\s*/', '', $text);
+                                $text = preg_replace('/^[A-Z]\.\s*/', '', $text);
+                                return ['text' => trim($text), 'is_correct' => ! empty($option['is_correct'])];
+                            }
+                            return null;
+                        }, $options), fn ($value) => $value !== null && $value !== ''));
+                    }
+
+                    if (is_string($options)) {
+                        $options = trim($options);
+                        if ($options === '') {
+                            return [];
+                        }
+                        if (str_contains($options, '|')) {
+                            return array_map(function($o) {
+                                $o = preg_replace('/^\s*\d+\.\s*/', '', $o);
+                                $o = preg_replace('/^[A-Z]\)\s*/', '', $o);
+                                $o = preg_replace('/^[A-Z]\.\s*/', '', $o);
+                                return trim($o);
+                            }, explode('|', $options));
+                        }
+                        return array_map(function($o) {
+                            $o = preg_replace('/^\s*\d+\.\s*/', '', $o);
+                            $o = preg_replace('/^[A-Z]\)\s*/', '', $o);
+                            $o = preg_replace('/^[A-Z]\.\s*/', '', $o);
+                            return trim($o);
+                        }, preg_split('/[\r\n]+/', $options));
+                    }
+
+                    return [];
+                };
+
+                $normalizeCorrectOptions = function ($correctOptions) {
+                    if (is_array($correctOptions)) {
+                        return array_values(array_filter(array_map('trim', $correctOptions), fn ($value) => $value !== ''));
+                    }
+
+                    if (is_string($correctOptions)) {
+                        $correctOptions = trim($correctOptions);
+                        if ($correctOptions === '') {
+                            return [];
+                        }
+
+                        return array_values(array_filter(array_map('trim', preg_split('/[,|;]+/', $correctOptions)), fn ($value) => $value !== ''));
+                    }
+
+                    return [];
+                };
+
+                $normalizeImportedQuestion = function ($item) use ($normalizeType, $normalizeNumber, $normalizeOptions, $normalizeCorrectOptions) {
+                    // Handle type field - try multiple column name variants
+                    $type = $normalizeType($item['type'] ?? $item['question_type'] ?? '') ?? 'single_choice';
+                    
+                    // Handle text field - try multiple column name variants
+                    $text = trim((string) ($item['text'] ?? $item['question_text'] ?? $item['question'] ?? ''));
+
+                    // Handle options field - ensure it's properly formatted
+                    $optionsRaw = $item['options'] ?? $item['option'] ?? $item['choices'] ?? '';
+                    $optionsList = $normalizeOptions($optionsRaw);
+
+                    // Handle correct_options field - try multiple variants
+                    $correctOptionsRaw = $item['correct_options'] ?? $item['correct_option'] ?? $item['answer'] ?? $item['correct_answer'] ?? '';
+                    $correctOptionsList = $normalizeCorrectOptions($correctOptionsRaw);
+
+                    return [
+                        'type' => $type,
+                        'text' => $text !== '' ? $text : 'Imported question',
+                        'explanation' => trim((string) ($item['explanation'] ?? '')) ?: null,
+                        'points' => $normalizeNumber($item['points'] ?? $item['point'] ?? null, 1),
+                        'multiple_choice_scoring' => trim((string) ($item['multiple_choice_scoring'] ?? '')) ?: null,
+                        'correct_option_points' => $normalizeNumber($item['correct_option_points'] ?? null, null),
+                        'incorrect_option_penalty' => $normalizeNumber($item['incorrect_option_penalty'] ?? null, null),
+                        'reference_answer' => trim((string) ($item['reference_answer'] ?? '')) ?: null,
+                        'grading_rubric' => trim((string) ($item['grading_rubric'] ?? '')) ?: null,
+                        'max_words' => $normalizeNumber($item['max_words'] ?? null, null, true),
+                        'min_words' => $normalizeNumber($item['min_words'] ?? null, null, true),
+                        'metadata' => $item['metadata'] ?? null,
+                        'options' => $optionsList,
+                        'correct_options' => $correctOptionsList,
+                    ];
+                };
+
+                if ($request->hasFile('question_file')) {
+                    $file = $request->file('question_file');
+                    $extension = strtolower($file->extension());
+                    $content = file_get_contents($file->getRealPath());
+                    $filePath = $file->getRealPath();
+                } else {
+                    $url = $request->input('question_file_url');
+                    $response = \Illuminate\Support\Facades\Http::timeout(20)->get($url);
+                    if (! $response->successful()) {
+                        return redirect()->route('examiner.questions.import')
+                            ->withErrors(['question_file_url' => 'Unable to fetch the cloud file. Ensure the file URL is publicly accessible.']);
+                    }
+                    $content = $response->body();
+                    $extension = strtolower(pathinfo(parse_url($url, PHP_URL_PATH) ?? '', PATHINFO_EXTENSION));
+
+                    if (! $extension) {
+                        $contentType = strtolower($response->header('Content-Type', ''));
+                        if (str_contains($contentType, 'json')) {
+                            $extension = 'json';
+                        } elseif (str_contains($contentType, 'officedocument.wordprocessingml.document') || str_contains($contentType, 'zip')) {
+                            $extension = 'docx';
+                        } elseif (str_contains($contentType, 'csv') || str_contains($contentType, 'text/plain')) {
+                            $extension = 'csv';
+                        }
+                    }
+
+                    if ($extension === 'docx') {
+                        $tempDocxPath = tempnam(sys_get_temp_dir(), 'docx');
+                        file_put_contents($tempDocxPath, $content);
+                        $filePath = $tempDocxPath;
+                    }
+                }
+
+                if (! in_array($extension, ['csv', 'txt', 'json', 'docx'], true)) {
+                    return redirect()->route('examiner.questions.import')
+                        ->withErrors(['question_file_url' => 'Unsupported file format. Only CSV, JSON, and DOCX are supported.']);
+                }
 
                 if ($extension === 'docx') {
                     $zip = new \ZipArchive();
-                    if ($zip->open($file->getRealPath()) === true) {
+                    if ($zip->open($filePath) === true) {
                         $xml = $zip->getFromName('word/document.xml');
                         $zip->close();
                         if ($xml !== false) {
+                            $xml = preg_replace('/<\/w:p[^>]*>/', "\n", $xml);
+                            $xml = preg_replace('/<\/w:r[^>]*>/', '', $xml);
+                            $xml = str_replace(['<w:tab/>', '<w:tab />', '<w:tab>', '</w:tab>'], "\t", $xml);
                             $content = strip_tags($xml);
+                            $content = trim(preg_replace('/\r\n|\r|\n+/', "\n", $content));
                         }
                     }
                 }
@@ -927,7 +1269,7 @@ Route::middleware(['web'])->group(function () {
                     foreach ($lines as $line) {
                         $line = trim($line);
                         if ($line === '') {
-                            if (!empty($current)) {
+                            if (! empty($current)) {
                                 $blocks[] = $current;
                                 $current = [];
                             }
@@ -936,26 +1278,73 @@ Route::middleware(['web'])->group(function () {
                         $current[] = $line;
                     }
 
-                    if (!empty($current)) {
+                    if (! empty($current)) {
                         $blocks[] = $current;
                     }
 
                     foreach ($blocks as $block) {
-                        if (count($block) < 3) {
+                        if (count($block) < 1) {
                             continue;
                         }
 
+                        $firstLineType = $normalizeType($block[0]);
+                        if ($firstLineType !== null && count($block) > 1) {
+                            $type = $firstLineType;
+                            $text = trim($block[1]);
+                            $remaining = array_slice($block, 2);
+                        } else {
+                            $type = 'single_choice';
+                            if (count($block) > 1 && ! str_ends_with(trim($block[0]), '?') && str_contains($block[1], '?')) {
+                                $text = trim($block[1]);
+                                $remaining = array_slice($block, 2);
+                            } else {
+                                $text = trim($block[0]);
+                                $remaining = array_slice($block, 1);
+                            }
+                        }
+
+                        $options = [];
+                        $correctOptions = '';
+                        $points = 1;
+
+                        if (count($remaining) === 1 && str_contains($remaining[0], '|')) {
+                            $options = array_map('trim', explode('|', $remaining[0]));
+                        } else {
+                            foreach ($remaining as $line) {
+                                $line = trim(preg_replace('/^[A-Z]\.\s*/', '', $line));
+                                if ($line === '') {
+                                    continue;
+                                }
+
+                                if (preg_match('/^(answer|correct|correct option|key)[:\s]/i', $line)) {
+                                    $correctOptions = trim(preg_replace('/^(answer|correct|correct option|key)[:\s]*/i', '', $line));
+                                    continue;
+                                }
+
+                                if (preg_match('/^(points|score)[:\s]*([0-9]+(?:\.[0-9]+)?)/i', $line, $matches)) {
+                                    $points = (float) $matches[2];
+                                    continue;
+                                }
+
+                                $options[] = $line;
+                            }
+                        }
+
                         $questions[] = [
-                            'type' => strtolower(str_replace(' ', '_', $block[0])),
-                            'text' => $block[1],
-                            'options' => array_map('trim', explode('|', $block[2])),
-                            'correct_options' => $block[3] ?? '',
-                            'points' => $block[4] ?? 1,
+                            'type' => $type,
+                            'text' => $text,
+                            'options' => $options,
+                            'correct_options' => $correctOptions,
+                            'points' => $points,
                         ];
                     }
                 } elseif (in_array($extension, ['csv', 'txt'], true)) {
-                    $rows = array_map('str_getcsv', explode("\n", trim($content)));
+                    $rows = array_map('str_getcsv', preg_split('/\r\n|\r|\n/', trim($content)));
                     $headers = array_shift($rows);
+                    if (is_array($headers)) {
+                        $headers = array_map(fn ($header) => trim(strtolower((string) $header)), $headers);
+                    }
+
                     foreach ($rows as $row) {
                         if (count($row) !== count($headers)) {
                             continue;
@@ -964,39 +1353,36 @@ Route::middleware(['web'])->group(function () {
                     }
                 }
 
-                foreach ($questions as $item) {
-                    $question = \App\Models\Question::create([
-                        'created_by' => $user->id,
-                        'type' => $item['type'] ?? 'single_choice',
-                        'text' => $item['text'] ?? 'Imported question',
-                        'explanation' => $item['explanation'] ?? null,
-                        'points' => $item['points'] ?? 1,
-                        'multiple_choice_scoring' => $item['multiple_choice_scoring'] ?? null,
-                        'correct_option_points' => $item['correct_option_points'] ?? null,
-                        'incorrect_option_penalty' => $item['incorrect_option_penalty'] ?? null,
-                        'reference_answer' => $item['reference_answer'] ?? null,
-                        'grading_rubric' => $item['grading_rubric'] ?? null,
-                        'max_words' => $item['max_words'] ?? null,
-                        'min_words' => $item['min_words'] ?? null,
-                        'metadata' => $item['metadata'] ?? null,
-                    ]);
+                $questions = array_map($normalizeImportedQuestion, $questions);
 
-                    if (!empty($item['options']) && is_array($item['options'])) {
-                        foreach ($item['options'] as $index => $option) {
-                            DB::table('question_options')->insert([
-                                'question_id' => $question->id,
-                                'text' => $option['text'] ?? $option,
-                                'is_correct' => !empty($option['is_correct']),
-                                'order' => $index + 1,
-                                'score_percentage' => $option['score_percentage'] ?? 100,
-                                'created_at' => now(),
-                                'updated_at' => now(),
-                            ]);
-                        }
-                    }
+                // Ensure original import order is preserved and exposed to the frontend
+                foreach ($questions as $i => $q) {
+                    $questions[$i]['import_order'] = $i + 1;
                 }
 
-                return redirect()->route('examiner.questions')->with('success', 'Questions imported successfully.');
+                if (empty($questions)) {
+                    return redirect()->route('examiner.questions.import')
+                        ->withErrors([$request->hasFile('question_file') ? 'question_file' : 'question_file_url' => 'No questions were detected in the provided file. Please verify the format and try again.']);
+                }
+
+                if ($tempDocxPath) {
+                    @unlink($tempDocxPath);
+                }
+
+                $user->load('role');
+                $userData = [
+                    'id' => $user->id,
+                    'username' => $user->username,
+                    'first_name' => $user->first_name,
+                    'last_name' => $user->last_name,
+                    'email' => $user->email,
+                    'role' => $user->role->slug ?? 'examiner',
+                ];
+
+                return Inertia::render('Examiner/CreateQuestionnaire', [
+                    'user' => $userData,
+                    'importedQuestions' => $questions,
+                ]);
             })->name('questions.import.store');
 
             Route::post('/grading/{attempt}/score', function (Request $request, \App\Models\Attempt $attempt) {

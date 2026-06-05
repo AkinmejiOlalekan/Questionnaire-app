@@ -6,13 +6,16 @@
         <div class="flex justify-between items-center">
           <h1 class="text-xl font-semibold">{{ questionnaire.title }}</h1>
           <div class="flex items-center space-x-4">
-            <Timer :time-limit="timeLimitSeconds" @timeout="handleTimeout" />
+            <Timer :seconds="timeLimitSeconds" @timeout="handleTimeout" />
             <button @click="saveProgress" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
               Save Progress
             </button>
             <button @click="submitTest" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700">
               Submit Test
             </button>
+          </div>
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
+            <p v-if="saveStatus" class="text-sm font-medium text-green-700">{{ saveStatus }}</p>
           </div>
         </div>
       </div>
@@ -103,6 +106,10 @@ const currentQuestionIndex = ref(0)
 const showSubmitModal = ref(false)
 const timeLimitSeconds = ref(props.questionnaire.time_limit_minutes * 60)
 const autoSaveTimer = ref(null)
+const saveStatus = ref('')
+const saveStatusTimer = ref(null)
+const submitting = ref(false)
+const submitError = ref('')
 
 const currentQuestion = computed(() => questions.value[currentQuestionIndex.value])
 
@@ -128,16 +135,39 @@ const updateResponse = (questionId, data) => {
 
 let debounceTimer = ref(null)
 
-const saveProgress = () => {
-  router.post(`/student/attempts/${props.attempt.id}/save-progress`, {
-    responses: responses.value,
-    current_question_index: currentQuestionIndex.value
-  }, {
-    preserveScroll: true,
-    onError: (errors) => {
-      console.error('Failed to save progress:', errors)
+const saveProgress = async () => {
+  const token = document.querySelector('meta[name="csrf-token"]')?.content || ''
+  try {
+    const response = await fetch(`/student/attempts/${props.attempt.id}/save-progress`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-TOKEN': token,
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        responses: responses.value,
+        current_question_index: currentQuestionIndex.value,
+      }),
+    })
+
+    const data = await response.json()
+    if (!response.ok) {
+      throw new Error(data.error || data.message || 'Failed to save progress.')
     }
-  })
+
+    saveStatus.value = 'Progress saved successfully.'
+    if (saveStatusTimer.value) clearTimeout(saveStatusTimer.value)
+    saveStatusTimer.value = setTimeout(() => {
+      saveStatus.value = ''
+    }, 2500)
+  } catch (error) {
+    saveStatus.value = error.message || 'Failed to save progress.'
+    if (saveStatusTimer.value) clearTimeout(saveStatusTimer.value)
+    saveStatusTimer.value = setTimeout(() => {
+      saveStatus.value = ''
+    }, 3500)
+  }
 }
 
 const nextQuestion = () => {
@@ -162,13 +192,19 @@ const submitTest = () => {
 }
 
 const confirmSubmit = () => {
+  submitting.value = true
+  submitError.value = ''
+
   router.post(`/student/attempts/${props.attempt.id}/complete`, {}, {
     onSuccess: () => {
       router.visit('/student/results')
     },
     onError: (errors) => {
       console.error('Failed to submit test:', errors)
-      alert('Failed to submit test. Please try again.')
+      submitError.value = errors?.message || 'Failed to submit test. Please try again.'
+    },
+    onFinish: () => {
+      submitting.value = false
     }
   })
 }

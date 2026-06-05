@@ -62,7 +62,7 @@
         </div>
 
         <div class="rounded-3xl border border-slate-200 bg-slate-50 p-6">
-          <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p class="text-sm font-semibold text-slate-900">Questions</p>
               <p class="mt-1 text-sm text-slate-500">Add the items students will answer in this questionnaire.</p>
@@ -70,30 +70,22 @@
             <button type="button" @click="addQuestion" class="inline-flex items-center justify-center rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700">Add question</button>
           </div>
 
-          <div class="mt-6 space-y-4 max-h-[calc(100vh-28rem)] overflow-y-auto pr-2">
-            <div v-if="form.questions.length === 0" class="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-slate-500">
-              Start by adding a question. For choice questions, add options and mark the correct answer.
-            </div>
-
-            <details v-for="(question, index) in form.questions" :key="index" class="rounded-3xl border border-slate-200 bg-white overflow-hidden">
-              <summary class="flex cursor-pointer items-center justify-between gap-4 bg-slate-100 px-6 py-4 text-left text-sm font-semibold text-slate-900 transition hover:bg-slate-200">
-                <div>
-                  <div>Question {{ index + 1 }}</div>
-                  <div class="mt-1 text-xs text-slate-500">{{ question.type.replace('_', ' ') }} · {{ question.points || 0 }} points</div>
-                </div>
-                <button type="button" @click.stop="removeQuestion(index)" class="rounded-2xl border border-rose-200 bg-white px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50">Remove</button>
-              </summary>
-
-              <div class="space-y-4 border-t border-slate-200 px-6 py-6">
-                <div class="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label class="block text-sm font-medium text-slate-700">Question type</label>
-                    <select v-model="question.type" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none">
-                      <option value="single_choice">Single choice</option>
-                      <option value="multiple_choice">Multiple choice</option>
-                      <option value="free_text">Free text</option>
-                    </select>
+          <div v-if="form.questions.length" class="space-y-4 border-t border-slate-200 py-6">
+                <div v-for="(question, index) in form.questions" :key="index" class="space-y-4">
+                  <div class="flex items-center justify-between">
+                    <p class="text-sm font-semibold text-slate-900">Question {{ index + 1 }}</p>
+                    <button type="button" @click="removeQuestion(index)" class="text-rose-600 text-sm hover:underline">Remove question</button>
                   </div>
+
+                  <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label class="block text-sm font-medium text-slate-700">Question type</label>
+                      <select v-model="question.type" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none">
+                        <option value="single_choice">Single choice</option>
+                        <option value="multiple_choice">Multiple choice</option>
+                        <option value="free_text">Free text</option>
+                      </select>
+                    </div>
                   <div>
                     <label class="block text-sm font-medium text-slate-700">Points</label>
                     <input type="number" min="0" step="0.5" v-model.number="question.points" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
@@ -147,9 +139,12 @@
                   <textarea v-model="question.reference_answer" rows="2" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none"></textarea>
                 </div>
               </div>
-            </details>
+            </div>
+
+            <div v-else class="rounded-3xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">
+              No questions are present yet. Use the button above to add one or import a file.
+            </div>
           </div>
-        </div>
 
         <div class="grid gap-4 sm:grid-cols-2">
           <div>
@@ -183,13 +178,18 @@
 
 <script setup>
 import { Link, useForm, router } from '@inertiajs/vue3'
+import { ref, computed, watch } from 'vue'
 
 const props = defineProps({
   user: Object,
+  importedQuestions: {
+    type: Array,
+    default: () => [],
+  },
 })
 
 const form = useForm({
-  title: '',
+  title: props.importedQuestions.length ? 'Imported questionnaire' : '',
   description: '',
   instructions: '',
   time_limit_minutes: 30,
@@ -199,6 +199,106 @@ const form = useForm({
   passing_score: 0,
   questions: [],
 })
+
+const convertImportedOptions = (options, correctOptions = []) => {
+  // Ensure options is an array
+  if (!Array.isArray(options)) {
+    return []
+  }
+
+  // Handle correctOptions - can be array or string
+  let normalizedCorrect = []
+  if (Array.isArray(correctOptions)) {
+    normalizedCorrect = correctOptions.map((item) => String(item).trim().toLowerCase())
+  } else if (typeof correctOptions === 'string') {
+    normalizedCorrect = correctOptions.split(/[,|;]+/).map((item) => item.trim().toLowerCase()).filter(Boolean)
+  }
+
+  return options
+    .filter((opt) => {
+      // Filter out empty options
+      if (typeof opt === 'string') return opt.trim() !== ''
+      if (opt && typeof opt === 'object') return String(opt.text || '').trim() !== ''
+      return false
+    })
+    .map((option, index) => {
+      let text = ''
+      let is_correct = false
+
+      if (typeof option === 'string') {
+        text = option.trim()
+      } else if (option && typeof option === 'object') {
+        text = String(option.text || '').trim()
+        is_correct = Boolean(option.is_correct)
+      }
+
+      // Check if this option is marked as correct
+      if (!is_correct && text) {
+        const optionIndex = String(index + 1)
+        const optionText = text.toLowerCase()
+        // Match by position number, exact text, or partial match
+        if (
+          normalizedCorrect.includes(optionIndex) ||
+          normalizedCorrect.includes(optionText) ||
+          normalizedCorrect.some((c) => optionText.includes(c) || c.includes(optionText))
+        ) {
+          is_correct = true
+        }
+      }
+
+      return {
+        text,
+        is_correct,
+      }
+    })
+}
+
+const loadImportedQuestions = () => {
+  if (!props.importedQuestions?.length) {
+    return
+  }
+
+  // sort by import_order when present
+  const sorted = [...props.importedQuestions].sort((a, b) => {
+    const ai = parseInt(a.import_order ?? a.order ?? 0, 10) || 0
+    const bi = parseInt(b.import_order ?? b.order ?? 0, 10) || 0
+    return ai - bi
+  })
+
+  form.questions = sorted.map((question) => {
+    // Ensure options is always an array, even if it comes from CSV as a string
+    let optionsArray = []
+    if (Array.isArray(question.options)) {
+      optionsArray = question.options
+    } else if (typeof question.options === 'string' && question.options.trim()) {
+      // Split pipe-separated, comma-separated, or newline-separated options
+      optionsArray = question.options
+        .split(/[|\n,;]+/)
+        .map((o) => o.trim())
+        .filter((o) => o.length > 0)
+    }
+
+    // Ensure correct_options is handled properly
+    let correctOptionsArray = question.correct_options || []
+    if (typeof correctOptionsArray === 'string') {
+      correctOptionsArray = correctOptionsArray
+        .split(/[|,;]+/)
+        .map((o) => o.trim())
+        .filter((o) => o.length > 0)
+    }
+
+    return {
+      type: question.type || 'single_choice',
+      text: question.text || '',
+      points: question.points ?? 1,
+      options: convertImportedOptions(optionsArray, correctOptionsArray),
+      reference_answer: question.reference_answer || '',
+      import_order: question.import_order ?? null,
+    }
+  })
+}
+
+// Import preview removed - questions now load directly as editable sections
 
 const addQuestion = () => {
   form.questions.push({
@@ -231,7 +331,18 @@ const markCorrectOption = (question, optionIndex) => {
   })
 }
 
+loadImportedQuestions()
+
+// Watch for changes to importedQuestions prop and reload
+watch(() => props.importedQuestions, () => {
+  loadImportedQuestions()
+}, { deep: true })
+
 const submitForm = () => {
+  if (props.importedQuestions?.length && !form.title) {
+    form.title = 'Imported questionnaire'
+  }
+
   form.post(route('examiner.questionnaires.store'), {
     preserveScroll: true,
     onSuccess: () => {

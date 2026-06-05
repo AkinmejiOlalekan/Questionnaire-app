@@ -14,7 +14,9 @@ const props = defineProps({
     }
 });
 
-const timeLeft = ref(props.seconds);
+const emit = defineEmits(['timeout'])
+
+const timeLeft = ref(props.seconds ?? 0);
 let interval = null;
 
 const formattedTime = computed(() => {
@@ -27,11 +29,14 @@ onMounted(() => {
     interval = setInterval(() => {
         if (timeLeft.value > 0) {
             timeLeft.value--;
+            if (timeLeft.value === 0) {
+                emit('timeout')
+            }
         }
     }, 1000);
 });
 
 onUnmounted(() => {
-    clearInterval(interval);
+    if (interval) clearInterval(interval);
 });
 </script>

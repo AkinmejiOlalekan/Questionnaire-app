@@ -30,8 +30,6 @@ class StudentController extends Controller
             $query->where('organization_id', $user->organization_id);
         })
         ->where('status', 'published')
-        ->where('available_from', '<=', now())
-        ->where('available_until', '>=', now())
         ->with(['attempts' => function ($query) use ($user) {
             $query->where('user_id', $user->id);
         }])
@@ -40,7 +38,7 @@ class StudentController extends Controller
             $attempts = $questionnaire->attempts;
             $policy = $questionnaire->retakePolicies()->where('user_id', $user->id)->first();
             $maxAttempts = $policy ? $policy->max_attempts : 1;
-            
+
             return [
                 'id' => $questionnaire->id,
                 'title' => $questionnaire->title,
@@ -50,7 +48,8 @@ class StudentController extends Controller
                 'total_questions' => $questionnaire->questions()->count(),
                 'attempts_used' => $attempts->count(),
                 'max_attempts' => $maxAttempts,
-                'can_attempt' => $attempts->count() < $maxAttempts,
+                'can_attempt' => $attempts->count() < $maxAttempts && $questionnaire->isAvailable(),
+                'is_available' => $questionnaire->isAvailable(),
                 'latest_attempt' => $attempts->last(),
             ];
         });
@@ -149,7 +148,7 @@ class StudentController extends Controller
     public function submitResponse(SubmitResponseRequest $request, Attempt $attempt)
     {
         // Verify attempt belongs to user and is in progress
-        if ($attempt->user_id !== auth()->id() || $attempt->status !== 'in_progress') {
+        if ($attempt->user_id != auth()->id() || $attempt->status !== 'in_progress') {
             return response()->json(['message' => 'Invalid attempt'], 403);
         }
         
@@ -201,7 +200,7 @@ class StudentController extends Controller
 
     public function completeAttempt(Attempt $attempt)
     {
-        if ($attempt->user_id !== auth()->id()) {
+        if ($attempt->user_id != auth()->id()) {
             return response()->json(['message' => 'Unauthorized'], 403);
         }
         

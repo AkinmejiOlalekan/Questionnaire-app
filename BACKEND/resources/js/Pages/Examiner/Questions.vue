@@ -25,6 +25,9 @@
     </nav>
 
     <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <div v-if="success" class="mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+        {{ success }}
+      </div>
       <div class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 mb-8">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -71,6 +74,7 @@ import { Link, router } from '@inertiajs/vue3'
 const props = defineProps({
   user: Object,
   questions: Array,
+  success: String,
 })
 
 const logout = () => {
