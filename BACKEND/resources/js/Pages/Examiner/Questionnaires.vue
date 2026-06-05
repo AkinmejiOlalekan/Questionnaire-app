@@ -59,8 +59,8 @@
             </div>
             <div class="text-right">
               <div class="flex flex-col items-end gap-2">
-                <a :href="`/examiner/questionnaires/${questionnaire.id}`" class="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Open</a>
-                <a :href="`/examiner/questionnaires/${questionnaire.id}/edit`" class="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50">Edit</a>
+                <Link :href="route('examiner.questionnaires.show', questionnaire.id)" class="inline-flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">Open</Link>
+                <Link :href="route('examiner.questionnaires.edit', questionnaire.id)" class="inline-flex items-center gap-2 rounded-full border border-slate-200 px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50">Edit</Link>
               </div>
             </div>
           </div>
@@ -88,10 +88,6 @@ const props = defineProps({
   user: Object,
   questionnaires: Array,
 })
-
-const editQuestionnaire = (id) => {
-  router.visit(`/examiner/questionnaires/${id}`)
-}
 
 const logout = () => {
   router.post('/logout', {}, {

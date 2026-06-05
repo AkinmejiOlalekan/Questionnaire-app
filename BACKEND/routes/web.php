@@ -867,7 +867,8 @@ Route::middleware(['web'])->group(function () {
                 
                 return Inertia::render('Examiner/Questions', [
                     'user' => $userData,
-                    'questions' => $questions
+                    'questions' => $questions,
+                    'success' => session('success'),
                 ]);
             })->name('questions');
 
@@ -908,7 +909,7 @@ Route::middleware(['web'])->group(function () {
                     ],
                     'questionnaire' => $questionnaire,
                 ]);
-            })->name('examiner.questionnaires.show');
+            })->name('questionnaires.show');
 
             Route::get('/questionnaires/{id}/edit', function ($id) {
                 $user = auth()->user();
@@ -929,7 +930,7 @@ Route::middleware(['web'])->group(function () {
                     ],
                     'questionnaire' => $questionnaire,
                 ]);
-            })->name('examiner.questionnaires.edit');
+            })->name('questionnaires.edit');
 
             Route::put('/questionnaires/{id}', function (Request $request, $id) {
                 $user = auth()->user();
@@ -1061,6 +1062,150 @@ Route::middleware(['web'])->group(function () {
                 $extension = null;
                 $tempDocxPath = null;
 
+                $allowedQuestionTypes = ['single_choice', 'multiple_choice', 'free_text'];
+
+                $normalizeType = function ($type) use ($allowedQuestionTypes) {
+                    if (! is_string($type) || trim($type) === '') {
+                        return null;
+                    }
+
+                    $value = strtolower(trim($type));
+                    $value = preg_replace('/[\s\-]+/', '_', $value);
+                    $value = trim($value, '_');
+
+                    $aliases = [
+                        'singlechoice' => 'single_choice',
+                        'single_choice' => 'single_choice',
+                        'single-choice' => 'single_choice',
+                        'single choice' => 'single_choice',
+                        'multiplechoice' => 'multiple_choice',
+                        'multiple_choice' => 'multiple_choice',
+                        'multiple-choice' => 'multiple_choice',
+                        'multiple choice' => 'multiple_choice',
+                        'freetext' => 'free_text',
+                        'free_text' => 'free_text',
+                        'free-text' => 'free_text',
+                        'free text' => 'free_text',
+                    ];
+
+                    if (isset($aliases[$value])) {
+                        return $aliases[$value];
+                    }
+
+                    return in_array($value, $allowedQuestionTypes, true) ? $value : null;
+                };
+
+                $normalizeNumber = function ($value, $default = null, $integer = false) {
+                    if (is_numeric($value)) {
+                        return $integer ? (int) $value : (float) $value;
+                    }
+
+                    if (is_string($value)) {
+                        $value = trim($value);
+                        if ($integer && preg_match('/^-?\d+$/', $value)) {
+                            return (int) $value;
+                        }
+                        if (preg_match('/^-?\d+(?:\.\d+)?$/', $value)) {
+                            return $integer ? (int) $value : (float) $value;
+                        }
+                    }
+
+                    return $default;
+                };
+
+                $normalizeOptions = function ($options) {
+                    if (is_array($options)) {
+                        return array_values(array_filter(array_map(function ($option) {
+                            if (is_string($option)) {
+                                $o = preg_replace('/^\s*\d+\.\s*/', '', $option); // strip numeric prefixes like "1. "
+                                $o = preg_replace('/^[A-Z]\)\s*/', '', $o);
+                                $o = preg_replace('/^[A-Z]\.\s*/', '', $o);
+                                return trim($o);
+                            }
+                            if (is_array($option) && isset($option['text'])) {
+                                $text = preg_replace('/^\s*\d+\.\s*/', '', $option['text']);
+                                $text = preg_replace('/^[A-Z]\)\s*/', '', $text);
+                                $text = preg_replace('/^[A-Z]\.\s*/', '', $text);
+                                return ['text' => trim($text), 'is_correct' => ! empty($option['is_correct'])];
+                            }
+                            return null;
+                        }, $options), fn ($value) => $value !== null && $value !== ''));
+                    }
+
+                    if (is_string($options)) {
+                        $options = trim($options);
+                        if ($options === '') {
+                            return [];
+                        }
+                        if (str_contains($options, '|')) {
+                            return array_map(function($o) {
+                                $o = preg_replace('/^\s*\d+\.\s*/', '', $o);
+                                $o = preg_replace('/^[A-Z]\)\s*/', '', $o);
+                                $o = preg_replace('/^[A-Z]\.\s*/', '', $o);
+                                return trim($o);
+                            }, explode('|', $options));
+                        }
+                        return array_map(function($o) {
+                            $o = preg_replace('/^\s*\d+\.\s*/', '', $o);
+                            $o = preg_replace('/^[A-Z]\)\s*/', '', $o);
+                            $o = preg_replace('/^[A-Z]\.\s*/', '', $o);
+                            return trim($o);
+                        }, preg_split('/[\r\n]+/', $options));
+                    }
+
+                    return [];
+                };
+
+                $normalizeCorrectOptions = function ($correctOptions) {
+                    if (is_array($correctOptions)) {
+                        return array_values(array_filter(array_map('trim', $correctOptions), fn ($value) => $value !== ''));
+                    }
+
+                    if (is_string($correctOptions)) {
+                        $correctOptions = trim($correctOptions);
+                        if ($correctOptions === '') {
+                            return [];
+                        }
+
+                        return array_values(array_filter(array_map('trim', preg_split('/[,|;]+/', $correctOptions)), fn ($value) => $value !== ''));
+                    }
+
+                    return [];
+                };
+
+                $normalizeImportedQuestion = function ($item) use ($normalizeType, $normalizeNumber, $normalizeOptions, $normalizeCorrectOptions) {
+                    // Handle type field - try multiple column name variants
+                    $type = $normalizeType($item['type'] ?? $item['question_type'] ?? '') ?? 'single_choice';
+                    
+                    // Handle text field - try multiple column name variants
+                    $text = trim((string) ($item['text'] ?? $item['question_text'] ?? $item['question'] ?? ''));
+
+                    // Handle options field - ensure it's properly formatted
+                    $optionsRaw = $item['options'] ?? $item['option'] ?? $item['choices'] ?? '';
+                    $optionsList = $normalizeOptions($optionsRaw);
+
+                    // Handle correct_options field - try multiple variants
+                    $correctOptionsRaw = $item['correct_options'] ?? $item['correct_option'] ?? $item['answer'] ?? $item['correct_answer'] ?? '';
+                    $correctOptionsList = $normalizeCorrectOptions($correctOptionsRaw);
+
+                    return [
+                        'type' => $type,
+                        'text' => $text !== '' ? $text : 'Imported question',
+                        'explanation' => trim((string) ($item['explanation'] ?? '')) ?: null,
+                        'points' => $normalizeNumber($item['points'] ?? $item['point'] ?? null, 1),
+                        'multiple_choice_scoring' => trim((string) ($item['multiple_choice_scoring'] ?? '')) ?: null,
+                        'correct_option_points' => $normalizeNumber($item['correct_option_points'] ?? null, null),
+                        'incorrect_option_penalty' => $normalizeNumber($item['incorrect_option_penalty'] ?? null, null),
+                        'reference_answer' => trim((string) ($item['reference_answer'] ?? '')) ?: null,
+                        'grading_rubric' => trim((string) ($item['grading_rubric'] ?? '')) ?: null,
+                        'max_words' => $normalizeNumber($item['max_words'] ?? null, null, true),
+                        'min_words' => $normalizeNumber($item['min_words'] ?? null, null, true),
+                        'metadata' => $item['metadata'] ?? null,
+                        'options' => $optionsList,
+                        'correct_options' => $correctOptionsList,
+                    ];
+                };
+
                 if ($request->hasFile('question_file')) {
                     $file = $request->file('question_file');
                     $extension = strtolower($file->extension());
@@ -1105,7 +1250,11 @@ Route::middleware(['web'])->group(function () {
                         $xml = $zip->getFromName('word/document.xml');
                         $zip->close();
                         if ($xml !== false) {
+                            $xml = preg_replace('/<\/w:p[^>]*>/', "\n", $xml);
+                            $xml = preg_replace('/<\/w:r[^>]*>/', '', $xml);
+                            $xml = str_replace(['<w:tab/>', '<w:tab />', '<w:tab>', '</w:tab>'], "\t", $xml);
                             $content = strip_tags($xml);
+                            $content = trim(preg_replace('/\r\n|\r|\n+/', "\n", $content));
                         }
                     }
                 }
@@ -1134,21 +1283,68 @@ Route::middleware(['web'])->group(function () {
                     }
 
                     foreach ($blocks as $block) {
-                        if (count($block) < 3) {
+                        if (count($block) < 1) {
                             continue;
                         }
 
+                        $firstLineType = $normalizeType($block[0]);
+                        if ($firstLineType !== null && count($block) > 1) {
+                            $type = $firstLineType;
+                            $text = trim($block[1]);
+                            $remaining = array_slice($block, 2);
+                        } else {
+                            $type = 'single_choice';
+                            if (count($block) > 1 && ! str_ends_with(trim($block[0]), '?') && str_contains($block[1], '?')) {
+                                $text = trim($block[1]);
+                                $remaining = array_slice($block, 2);
+                            } else {
+                                $text = trim($block[0]);
+                                $remaining = array_slice($block, 1);
+                            }
+                        }
+
+                        $options = [];
+                        $correctOptions = '';
+                        $points = 1;
+
+                        if (count($remaining) === 1 && str_contains($remaining[0], '|')) {
+                            $options = array_map('trim', explode('|', $remaining[0]));
+                        } else {
+                            foreach ($remaining as $line) {
+                                $line = trim(preg_replace('/^[A-Z]\.\s*/', '', $line));
+                                if ($line === '') {
+                                    continue;
+                                }
+
+                                if (preg_match('/^(answer|correct|correct option|key)[:\s]/i', $line)) {
+                                    $correctOptions = trim(preg_replace('/^(answer|correct|correct option|key)[:\s]*/i', '', $line));
+                                    continue;
+                                }
+
+                                if (preg_match('/^(points|score)[:\s]*([0-9]+(?:\.[0-9]+)?)/i', $line, $matches)) {
+                                    $points = (float) $matches[2];
+                                    continue;
+                                }
+
+                                $options[] = $line;
+                            }
+                        }
+
                         $questions[] = [
-                            'type' => strtolower(str_replace(' ', '_', $block[0])),
-                            'text' => $block[1],
-                            'options' => array_map('trim', explode('|', $block[2])),
-                            'correct_options' => $block[3] ?? '',
-                            'points' => $block[4] ?? 1,
+                            'type' => $type,
+                            'text' => $text,
+                            'options' => $options,
+                            'correct_options' => $correctOptions,
+                            'points' => $points,
                         ];
                     }
                 } elseif (in_array($extension, ['csv', 'txt'], true)) {
-                    $rows = array_map('str_getcsv', explode("\n", trim($content)));
+                    $rows = array_map('str_getcsv', preg_split('/\r\n|\r|\n/', trim($content)));
                     $headers = array_shift($rows);
+                    if (is_array($headers)) {
+                        $headers = array_map(fn ($header) => trim(strtolower((string) $header)), $headers);
+                    }
+
                     foreach ($rows as $row) {
                         if (count($row) !== count($headers)) {
                             continue;
@@ -1157,43 +1353,36 @@ Route::middleware(['web'])->group(function () {
                     }
                 }
 
-                foreach ($questions as $item) {
-                    $question = \App\Models\Question::create([
-                        'created_by' => $user->id,
-                        'type' => $item['type'] ?? 'single_choice',
-                        'text' => $item['text'] ?? 'Imported question',
-                        'explanation' => $item['explanation'] ?? null,
-                        'points' => $item['points'] ?? 1,
-                        'multiple_choice_scoring' => $item['multiple_choice_scoring'] ?? null,
-                        'correct_option_points' => $item['correct_option_points'] ?? null,
-                        'incorrect_option_penalty' => $item['incorrect_option_penalty'] ?? null,
-                        'reference_answer' => $item['reference_answer'] ?? null,
-                        'grading_rubric' => $item['grading_rubric'] ?? null,
-                        'max_words' => $item['max_words'] ?? null,
-                        'min_words' => $item['min_words'] ?? null,
-                        'metadata' => $item['metadata'] ?? null,
-                    ]);
+                $questions = array_map($normalizeImportedQuestion, $questions);
 
-                    if (! empty($item['options']) && is_array($item['options'])) {
-                        foreach ($item['options'] as $index => $option) {
-                            DB::table('question_options')->insert([
-                                'question_id' => $question->id,
-                                'text' => $option['text'] ?? $option,
-                                'is_correct' => ! empty($option['is_correct']),
-                                'order' => $index + 1,
-                                'score_percentage' => $option['score_percentage'] ?? 100,
-                                'created_at' => now(),
-                                'updated_at' => now(),
-                            ]);
-                        }
-                    }
+                // Ensure original import order is preserved and exposed to the frontend
+                foreach ($questions as $i => $q) {
+                    $questions[$i]['import_order'] = $i + 1;
+                }
+
+                if (empty($questions)) {
+                    return redirect()->route('examiner.questions.import')
+                        ->withErrors([$request->hasFile('question_file') ? 'question_file' : 'question_file_url' => 'No questions were detected in the provided file. Please verify the format and try again.']);
                 }
 
                 if ($tempDocxPath) {
                     @unlink($tempDocxPath);
                 }
 
-                return redirect()->route('examiner.questions')->with('success', 'Questions imported successfully.');
+                $user->load('role');
+                $userData = [
+                    'id' => $user->id,
+                    'username' => $user->username,
+                    'first_name' => $user->first_name,
+                    'last_name' => $user->last_name,
+                    'email' => $user->email,
+                    'role' => $user->role->slug ?? 'examiner',
+                ];
+
+                return Inertia::render('Examiner/CreateQuestionnaire', [
+                    'user' => $userData,
+                    'importedQuestions' => $questions,
+                ]);
             })->name('questions.import.store');
 
             Route::post('/grading/{attempt}/score', function (Request $request, \App\Models\Attempt $attempt) {

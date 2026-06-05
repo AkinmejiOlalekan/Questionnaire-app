@@ -27,7 +27,7 @@
     <main class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       <div class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 mb-8">
         <h2 class="text-2xl font-semibold text-slate-900">Import questions</h2>
-        <p class="mt-2 text-slate-600">Upload questions from a supported file format so you can build questionnaires faster.</p>
+        <p class="mt-2 text-slate-600">Upload questions from a supported file format and review them in the questionnaire builder before publishing.</p>
       </div>
 
       <form @submit.prevent="submitForm" enctype="multipart/form-data" class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 space-y-6">
@@ -47,9 +47,14 @@
 
         <div v-if="importSource === 'local'">
           <label class="block text-sm font-medium text-slate-700">Upload a file</label>
-          <input type="file" accept=".csv,.json,.docx" @change="handleFileChange" class="mt-2 block w-full text-slate-900" />
+          <div class="mt-2 flex items-center gap-4">
+            <label for="question-file" class="inline-flex items-center rounded-2xl bg-white border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 shadow-sm cursor-pointer hover:border-slate-400">
+              Choose File
+            </label>
+            <span class="text-sm text-slate-500">{{ selectedFileName || 'No file selected' }}</span>
+          </div>
+          <input id="question-file" type="file" accept=".csv,.txt,.json,.docx" @change="handleFileChange" class="hidden" />
           <p v-if="form.errors.question_file" class="mt-1 text-sm text-rose-600">{{ form.errors.question_file }}</p>
-          <p v-if="selectedFileName" class="mt-2 text-sm text-slate-600">Selected file: {{ selectedFileName }}</p>
         </div>
 
         <div v-if="importSource === 'cloud'">
@@ -72,7 +77,6 @@ Question text
 Option A|Option B|Option C
 1
 1</code></pre>
-          <p class="mt-3 text-sm text-slate-500">You can import from your device or any cloud file URL that exposes a supported file format.</p>
         </div>
 
         <div class="flex justify-end">
@@ -133,9 +137,6 @@ const handleFileChange = (event) => {
 const submitForm = () => {
   form.post(route('examiner.questions.import.store'), {
     preserveScroll: true,
-    onSuccess: () => {
-      router.visit(route('examiner.questions'))
-    },
   })
 }
 
