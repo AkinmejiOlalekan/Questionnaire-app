@@ -1,184 +1,205 @@
 <template>
-  <div class="min-h-screen bg-gray-100">
-    <nav class="bg-white shadow-lg">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between h-16 items-center">
-          <div class="flex items-center gap-10">
-            <h1 class="text-xl font-bold text-gray-800">Examiner Panel</h1>
-            <div class="hidden md:flex items-center space-x-3">
-              <Link :href="route('examiner.dashboard')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Dashboard</Link>
-              <Link :href="route('examiner.questionnaires')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Questionnaires</Link>
-              <Link :href="route('examiner.questions')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Question Bank</Link>
-              <Link :href="route('examiner.grading')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Grading Queue</Link>
-              <Link :href="route('examiner.reports')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Reports</Link>
-            </div>
+  <ExaminerLayout :user="user">
+    <!-- Header Hero banner -->
+    <div class="relative overflow-hidden rounded-3xl bg-slate-950 p-8 text-white shadow-lg shadow-slate-950/15 mb-8 border border-slate-900">
+      <!-- Glow spot -->
+      <div class="absolute right-0 top-0 -translate-x-6 -translate-y-6 w-96 h-96 rounded-full bg-blue-600/20 blur-3xl pointer-events-none"></div>
+      
+      <div class="relative max-w-xl">
+        <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight font-display mb-2">Create Questionnaire</h2>
+        <p class="text-slate-400 text-xs md:text-sm font-medium leading-relaxed">
+          Configure questionnaire settings, timings, passing requirements, and author exam questions.
+        </p>
+      </div>
+    </div>
+
+    <!-- Main Form Container -->
+    <form @submit.prevent="submitForm" class="space-y-8">
+      <!-- General Settings -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+        <div>
+          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">General Settings</h3>
+          <p class="text-slate-500 text-xs font-semibold">Specify the title, description, and candidate instructions.</p>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Title</label>
+            <input type="text" v-model="form.title" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" placeholder="e.g., General Programming Assessment" />
+            <p v-if="form.errors.title" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.title }}</p>
           </div>
-          <div class="flex items-center gap-4">
-            <div class="text-right">
-              <p class="text-sm font-medium text-gray-900">{{ user.first_name }} {{ user.last_name }}</p>
-              <p class="text-xs text-gray-500">Examiner</p>
-            </div>
-            <button @click="logout" class="px-4 py-2 rounded-md bg-red-600 text-white text-sm font-semibold hover:bg-red-700">Logout</button>
+
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Description</label>
+            <textarea v-model="form.description" rows="3" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" placeholder="Provide a brief summary of what this quiz covers..."></textarea>
+            <p v-if="form.errors.description" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.description }}</p>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Instructions</label>
+            <textarea v-model="form.instructions" rows="3" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" placeholder="Describe anti-cheat conditions, camera setup, or timing rules..."></textarea>
           </div>
         </div>
       </div>
-    </nav>
 
-    <main class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 mb-8">
-        <h2 class="text-2xl font-semibold text-slate-900">Create new questionnaire</h2>
-        <p class="mt-2 text-slate-600">Build a questionnaire with timing, scoring, and access controls for your students.</p>
+      <!-- Limits and Rules -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+        <div>
+          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Exam Controls</h3>
+          <p class="text-slate-500 text-xs font-semibold">Set timing limits, passing scores, and scheduling constraints.</p>
+        </div>
+
+        <div class="grid gap-6 sm:grid-cols-2">
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Time Limit (Minutes)</label>
+            <input type="number" min="1" v-model="form.time_limit_minutes" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <p v-if="form.errors.time_limit_minutes" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.time_limit_minutes }}</p>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Passing Score Percentage (%)</label>
+            <input type="number" min="0" max="100" step="0.1" v-model="form.passing_score" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <p v-if="form.errors.passing_score" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.passing_score }}</p>
+          </div>
+        </div>
+
+        <div class="grid gap-6 sm:grid-cols-2 border-t border-slate-100 pt-6">
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Available From</label>
+            <input type="datetime-local" v-model="form.available_from" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-950 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+          </div>
+          
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Available Until</label>
+            <input type="datetime-local" v-model="form.available_until" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-950 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+          </div>
+        </div>
       </div>
 
-      <form @submit.prevent="submitForm" class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 space-y-6">
+      <!-- Question Pool Section -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
         <div>
-          <label class="block text-sm font-medium text-slate-700">Title</label>
-          <input type="text" v-model="form.title" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-          <p v-if="form.errors.title" class="mt-1 text-sm text-rose-600">{{ form.errors.title }}</p>
+          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Assessment Questions</h3>
+          <p class="text-slate-500 text-xs font-semibold">Write questions, insert options, and select correct answers.</p>
         </div>
 
-        <div>
-          <label class="block text-sm font-medium text-slate-700">Description</label>
-          <textarea v-model="form.description" rows="4" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none"></textarea>
-          <p v-if="form.errors.description" class="mt-1 text-sm text-rose-600">{{ form.errors.description }}</p>
-        </div>
+        <div v-if="form.questions.length" class="space-y-8 border-t border-slate-100 pt-6">
+          <div v-for="(question, index) in form.questions" :key="index" class="bg-blue-50/20 border border-blue-100/10 rounded-2xl p-5 md:p-6 space-y-5 relative">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-800 font-display uppercase tracking-wider">
+                Question {{ index + 1 }}
+              </span>
+              <button type="button" @click="removeQuestion(index)" class="text-xs font-bold text-rose-600 hover:text-rose-700 transition uppercase tracking-wider">
+                Remove
+              </button>
+            </div>
 
-        <div>
-          <label class="block text-sm font-medium text-slate-700">Instructions</label>
-          <textarea v-model="form.instructions" rows="4" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none"></textarea>
-        </div>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Question Type</label>
+                <select v-model="question.type" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150">
+                  <option value="single_choice">Single Choice</option>
+                  <option value="multiple_choice">Multiple Choice (MCQ)</option>
+                  <option value="free_text">Free Text / Essay</option>
+                </select>
+              </div>
+              
+              <div>
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Weight / Points</label>
+                <input type="number" min="0" step="0.5" v-model.number="question.points" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+              </div>
+            </div>
 
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Time limit (minutes)</label>
-            <input type="number" min="1" v-model="form.time_limit_minutes" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-            <p v-if="form.errors.time_limit_minutes" class="mt-1 text-sm text-rose-600">{{ form.errors.time_limit_minutes }}</p>
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Passing score</label>
-            <input type="number" min="0" step="0.1" v-model="form.passing_score" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-            <p v-if="form.errors.passing_score" class="mt-1 text-sm text-rose-600">{{ form.errors.passing_score }}</p>
-          </div>
-        </div>
-
-        <div class="rounded-3xl border border-slate-200 bg-slate-50 p-6">
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p class="text-sm font-semibold text-slate-900">Questions</p>
-              <p class="mt-1 text-sm text-slate-500">Add the items students will answer in this questionnaire.</p>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Question Text</label>
+              <textarea v-model="question.text" rows="3" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" placeholder="Type the question content here..."></textarea>
             </div>
-            <button type="button" @click="addQuestion" class="inline-flex items-center justify-center rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700">Add question</button>
-          </div>
 
-          <div v-if="form.questions.length" class="space-y-4 border-t border-slate-200 py-6">
-                <div v-for="(question, index) in form.questions" :key="index" class="space-y-4">
+            <!-- Choice options (Single / Multiple) -->
+            <div v-if="question.type !== 'free_text'" class="space-y-4 pt-3 border-t border-slate-200/50">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold text-slate-800 uppercase tracking-wider">Choice Options</p>
+                <button type="button" @click="addOption(question)" class="inline-flex items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-100/50 px-3 py-1.5 text-[10px] font-bold hover:bg-blue-100 transition uppercase tracking-wider">
+                  + Add Option
+                </button>
+              </div>
+
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div v-for="(option, optionIndex) in question.options" :key="optionIndex" class="bg-white border border-slate-200/80 rounded-2xl p-4 space-y-3">
                   <div class="flex items-center justify-between">
-                    <p class="text-sm font-semibold text-slate-900">Question {{ index + 1 }}</p>
-                    <button type="button" @click="removeQuestion(index)" class="text-rose-600 text-sm hover:underline">Remove question</button>
-                  </div>
-
-                  <div class="grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label class="block text-sm font-medium text-slate-700">Question type</label>
-                      <select v-model="question.type" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none">
-                        <option value="single_choice">Single choice</option>
-                        <option value="multiple_choice">Multiple choice</option>
-                        <option value="free_text">Free text</option>
-                      </select>
-                    </div>
-                  <div>
-                    <label class="block text-sm font-medium text-slate-700">Points</label>
-                    <input type="number" min="0" step="0.5" v-model.number="question.points" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-                  </div>
-                </div>
-
-                <div>
-                  <label class="block text-sm font-medium text-slate-700">Question text</label>
-                  <textarea v-model="question.text" rows="3" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none"></textarea>
-                </div>
-
-                <div v-if="question.type !== 'free_text'" class="space-y-4">
-                  <div class="flex items-center justify-between">
-                    <p class="text-sm font-medium text-slate-700">Options</p>
-                    <button type="button" @click="addOption(question)" class="rounded-2xl bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Add option</button>
-                  </div>
-                  <div class="space-y-3">
-                    <div v-for="(option, optionIndex) in question.options" :key="optionIndex" class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                      <div class="flex items-start justify-between gap-3">
-                        <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                          <input
-                            v-if="question.type === 'single_choice'"
-                            type="radio"
-                            :name="`correct-${index}`"
-                            :checked="option.is_correct"
-                            @change="markCorrectOption(question, optionIndex)"
-                            class="h-4 w-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
-                          />
-                          <input
-                            v-else
-                            type="checkbox"
-                            v-model="option.is_correct"
-                            class="h-4 w-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
-                          />
-                          <span class="text-sm">Correct</span>
-                        </label>
-                        <button type="button" @click="removeOption(question, optionIndex)" class="text-rose-600 text-sm hover:underline">Remove option</button>
-                      </div>
+                    <label class="inline-flex items-center gap-2 cursor-pointer">
                       <input
-                        type="text"
-                        v-model="option.text"
-                        placeholder="Option text"
-                        class="mt-3 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none"
+                        v-if="question.type === 'single_choice'"
+                        type="radio"
+                        :name="`correct-${index}`"
+                        :checked="option.is_correct"
+                        @change="markCorrectOption(question, optionIndex)"
+                        class="h-4 w-4 text-blue-600 border-slate-300 focus:ring-blue-500"
                       />
-                    </div>
+                      <input
+                        v-else
+                        type="checkbox"
+                        v-model="option.is_correct"
+                        class="h-4 w-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
+                      />
+                      <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Correct Answer</span>
+                    </label>
+                    <button type="button" @click="removeOption(question, optionIndex)" class="text-[10px] font-bold text-rose-600 hover:underline uppercase tracking-wider">
+                      Delete
+                    </button>
                   </div>
-                </div>
-
-                <div v-if="question.type === 'free_text'" class="space-y-2">
-                  <label class="block text-sm font-medium text-slate-700">Reference answer</label>
-                  <textarea v-model="question.reference_answer" rows="2" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none"></textarea>
+                  <input
+                    type="text"
+                    v-model="option.text"
+                    placeholder="Option text"
+                    class="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150"
+                  />
                 </div>
               </div>
             </div>
 
-            <div v-else class="rounded-3xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-600">
-              No questions are present yet. Use the button above to add one or import a file.
+            <!-- Free Text reference answer -->
+            <div v-if="question.type === 'free_text'" class="space-y-2 pt-3 border-t border-slate-200/50">
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Reference Answer / Rubric Summary</label>
+              <textarea v-model="question.reference_answer" rows="2" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" placeholder="Provide a reference text for automated/manual review scoring checks..."></textarea>
             </div>
           </div>
-
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Available from</label>
-            <input type="datetime-local" v-model="form.available_from" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Available until</label>
-            <input type="datetime-local" v-model="form.available_until" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-          </div>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Status</label>
-            <select v-model="form.status" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none">
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
-            </select>
-          </div>
-          <div class="flex items-end">
-            <button type="submit" class="inline-flex w-full items-center justify-center rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50" :disabled="form.processing">
-              {{ form.processing ? 'Saving...' : 'Save Questionnaire' }}
-            </button>
-          </div>
+        <div v-else class="rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center text-xs font-semibold text-slate-400 uppercase tracking-wider">
+          No questions authored yet. Click below to add your first question item.
         </div>
-      </form>
-    </main>
-  </div>
+
+        <!-- Add question button below list -->
+        <div class="flex justify-center pt-4 border-t border-slate-200">
+          <button type="button" @click="addQuestion" class="inline-flex items-center justify-center rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-3.5 text-xs shadow-sm shadow-blue-500/10 transition uppercase tracking-wider">
+            + Add Question
+          </button>
+        </div>
+      </div>
+
+      <!-- Action Footer -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="w-full sm:max-w-xs">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Publishing Status</label>
+          <select v-model="form.status" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:outline-none transition duration-150 font-display font-semibold uppercase tracking-wider">
+            <option value="draft">Draft Mode</option>
+            <option value="published">Published</option>
+          </select>
+        </div>
+        
+        <button type="submit" class="w-full sm:w-auto inline-flex items-center justify-center rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-3.5 text-xs shadow-sm shadow-blue-500/10 transition disabled:opacity-50 tracking-wider uppercase" :disabled="form.processing">
+          {{ form.processing ? 'Saving...' : 'Save Questionnaire' }}
+        </button>
+      </div>
+    </form>
+  </ExaminerLayout>
 </template>
 
 <script setup>
-import { Link, useForm, router } from '@inertiajs/vue3'
-import { ref, computed, watch } from 'vue'
+import { useForm, router } from '@inertiajs/vue3'
+import { ref, watch } from 'vue'
+import ExaminerLayout from '@/Components/ExaminerLayout.vue'
 
 const props = defineProps({
   user: Object,
@@ -201,12 +222,10 @@ const form = useForm({
 })
 
 const convertImportedOptions = (options, correctOptions = []) => {
-  // Ensure options is an array
   if (!Array.isArray(options)) {
     return []
   }
 
-  // Handle correctOptions - can be array or string
   let normalizedCorrect = []
   if (Array.isArray(correctOptions)) {
     normalizedCorrect = correctOptions.map((item) => String(item).trim().toLowerCase())
@@ -216,7 +235,6 @@ const convertImportedOptions = (options, correctOptions = []) => {
 
   return options
     .filter((opt) => {
-      // Filter out empty options
       if (typeof opt === 'string') return opt.trim() !== ''
       if (opt && typeof opt === 'object') return String(opt.text || '').trim() !== ''
       return false
@@ -232,11 +250,9 @@ const convertImportedOptions = (options, correctOptions = []) => {
         is_correct = Boolean(option.is_correct)
       }
 
-      // Check if this option is marked as correct
       if (!is_correct && text) {
         const optionIndex = String(index + 1)
         const optionText = text.toLowerCase()
-        // Match by position number, exact text, or partial match
         if (
           normalizedCorrect.includes(optionIndex) ||
           normalizedCorrect.includes(optionText) ||
@@ -258,7 +274,6 @@ const loadImportedQuestions = () => {
     return
   }
 
-  // sort by import_order when present
   const sorted = [...props.importedQuestions].sort((a, b) => {
     const ai = parseInt(a.import_order ?? a.order ?? 0, 10) || 0
     const bi = parseInt(b.import_order ?? b.order ?? 0, 10) || 0
@@ -266,19 +281,16 @@ const loadImportedQuestions = () => {
   })
 
   form.questions = sorted.map((question) => {
-    // Ensure options is always an array, even if it comes from CSV as a string
     let optionsArray = []
     if (Array.isArray(question.options)) {
       optionsArray = question.options
     } else if (typeof question.options === 'string' && question.options.trim()) {
-      // Split pipe-separated, comma-separated, or newline-separated options
       optionsArray = question.options
         .split(/[|\n,;]+/)
         .map((o) => o.trim())
         .filter((o) => o.length > 0)
     }
 
-    // Ensure correct_options is handled properly
     let correctOptionsArray = question.correct_options || []
     if (typeof correctOptionsArray === 'string') {
       correctOptionsArray = correctOptionsArray
@@ -297,8 +309,6 @@ const loadImportedQuestions = () => {
     }
   })
 }
-
-// Import preview removed - questions now load directly as editable sections
 
 const addQuestion = () => {
   form.questions.push({
@@ -333,7 +343,6 @@ const markCorrectOption = (question, optionIndex) => {
 
 loadImportedQuestions()
 
-// Watch for changes to importedQuestions prop and reload
 watch(() => props.importedQuestions, () => {
   loadImportedQuestions()
 }, { deep: true })
@@ -348,12 +357,6 @@ const submitForm = () => {
     onSuccess: () => {
       router.visit(route('examiner.questionnaires'))
     },
-  })
-}
-
-const logout = () => {
-  router.post('/logout', {}, {
-    onSuccess: () => router.visit('/'),
   })
 }
 </script>

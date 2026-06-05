@@ -1,41 +1,37 @@
 <template>
-  <div class="min-h-screen bg-gray-100">
-    <!-- Timer Header -->
-    <div class="sticky top-0 bg-white shadow-md z-10">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-        <div class="flex justify-between items-center">
-          <h1 class="text-xl font-semibold">{{ questionnaire.title }}</h1>
-          <div class="flex items-center space-x-4">
-            <Timer :seconds="timeLimitSeconds" @timeout="handleTimeout" />
-            <button @click="saveProgress" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">
-              Save Progress
-            </button>
-            <button @click="submitTest" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700">
-              Submit Test
-            </button>
-          </div>
-          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2">
-            <p v-if="saveStatus" class="text-sm font-medium text-green-700">{{ saveStatus }}</p>
-          </div>
+  <div class="min-h-screen bg-slate-50 relative pb-28 font-sans antialiased text-slate-800">
+    <!-- Premium Biro Blue Sticky Header -->
+    <header class="sticky top-0 bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-900 text-white border-b border-blue-600/30 z-30 shadow-md">
+      <div class="max-w-7xl mx-auto px-6 py-3.5 flex justify-between items-center gap-4">
+        <div>
+          <span class="text-[9px] font-bold text-blue-200 uppercase tracking-widest font-display">Active Assessment</span>
+          <h1 class="text-sm font-bold text-white font-display leading-tight truncate max-w-[200px] sm:max-w-md" :title="questionnaire.title">{{ questionnaire.title }}</h1>
+        </div>
+        <div class="flex items-center space-x-3 flex-shrink-0">
+          <Timer :seconds="timeLimitSeconds" @timeout="handleTimeout" />
+          <button @click="saveProgress" class="rounded-xl border border-white/20 bg-white/10 text-white font-bold px-4 py-2.5 text-xs hover:bg-white/20 transition duration-150 uppercase tracking-wider">
+            Save
+          </button>
         </div>
       </div>
-    </div>
+      <!-- Progress Bar indicator -->
+      <div class="w-full bg-blue-950/30 h-1 overflow-hidden relative">
+        <div class="bg-gradient-to-r from-cyan-400 to-emerald-400 h-full transition-all duration-300" :style="{ width: ((currentQuestionIndex + 1) / questions.length) * 100 + '%' }"></div>
+      </div>
+    </header>
 
-    <!-- Question Display -->
-    <div class="max-w-4xl mx-auto px-4 py-8">
-      <div v-if="questionnaire.question_display_mode === 'all_at_once'">
-        <div v-for="(question, index) in questions" :key="question.id" class="mb-8">
-          <QuestionCard
-            :question="question"
-            :question-number="index + 1"
-            :response="responses[question.id]"
-            @update-response="updateResponse"
-          />
+    <!-- Main Container -->
+    <main class="max-w-3xl mx-auto px-6 py-12">
+      <!-- Status toast -->
+      <div v-if="saveStatus" class="mb-4">
+        <div class="rounded-2xl border border-blue-100 bg-blue-50/60 backdrop-blur-sm px-4 py-3 text-xs font-bold text-blue-800 shadow-sm">
+          {{ saveStatus }}
         </div>
       </div>
 
-      <div v-else>
-        <div v-if="currentQuestion" class="transition-all duration-300">
+      <!-- Question Card Section -->
+      <div v-if="currentQuestion" class="transition-all duration-300">
+        <div class="bg-white/80 backdrop-blur-sm rounded-3xl shadow-xl shadow-slate-950/5">
           <QuestionCard
             :question="currentQuestion"
             :question-number="currentQuestionIndex + 1"
@@ -43,48 +39,91 @@
             :response="responses[currentQuestion.id]"
             @update-response="updateResponse"
           />
-          
-          <div class="flex justify-between mt-6">
-            <button
-              v-if="currentQuestionIndex > 0"
-              @click="previousQuestion"
-              class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600"
-            >
-              Previous
-            </button>
-            <div></div>
-            <button
-              v-if="currentQuestionIndex < questions.length - 1"
-              @click="nextQuestion"
-              class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700"
-            >
-              Next
-            </button>
-          </div>
         </div>
+        
+        <!-- Navigation Buttons -->
+        <div class="flex justify-between items-center mt-8">
+          <button
+            v-if="currentQuestionIndex > 0"
+            @click="previousQuestion"
+            class="rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold px-5 py-3.5 text-xs shadow-sm transition duration-150 uppercase tracking-wider"
+          >
+            ← Previous
+          </button>
+          <div v-else></div>
+
+          <button
+            v-if="currentQuestionIndex < questions.length - 1"
+            @click="nextQuestion"
+            class="rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-3.5 text-xs shadow-sm shadow-blue-500/10 transition duration-150 uppercase tracking-wider"
+          >
+            Next Question →
+          </button>
+          <button
+            v-else
+            @click="submitTest"
+            class="rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-8 py-3.5 text-xs shadow-md shadow-emerald-500/10 transition duration-150 uppercase tracking-wider"
+          >
+            Submit Assessment
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Proctor Camera Overlay (Sleek Circular Floating Widget) -->
+    <div class="fixed bottom-6 right-6 z-40 bg-white/90 backdrop-blur-md p-2 rounded-full shadow-2xl border border-slate-200/80 flex flex-col items-center transition-all duration-300 hover:scale-[1.03]">
+      <div class="relative w-32 h-32 rounded-full overflow-hidden bg-slate-950 border-2 border-blue-500 shadow-inner flex items-center justify-center">
+        <video ref="webcam" autoplay playsinline muted class="w-full h-full object-cover rounded-full transform -scale-x-100"></video>
+        <div v-if="!cameraActive" class="absolute inset-0 flex flex-col items-center justify-center text-center p-3 bg-slate-950/95 text-slate-400 text-[9px] leading-tight">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-rose-500 mb-1 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span class="font-bold text-white">Camera Offline</span>
+          <span class="mt-0.5 opacity-80">Allow access to continue</span>
+        </div>
+      </div>
+      <div class="flex items-center space-x-1.5 mt-2 bg-blue-500/10 px-3 py-1 rounded-full border border-blue-500/20">
+        <span class="relative flex h-1.5 w-1.5">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
+        </span>
+        <span class="text-[8px] font-extrabold text-blue-700 tracking-wider uppercase">Proctor Active</span>
       </div>
     </div>
 
     <!-- Confirm Submission Modal -->
-    <div v-if="showSubmitModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div class="bg-white rounded-lg max-w-md w-full mx-4">
-        <div class="p-6">
-          <h3 class="text-lg font-medium">Submit Test?</h3>
-          <div class="mt-4">
-            <p class="text-gray-600">
-              You have answered {{ answeredCount }} out of {{ questions.length }} questions.
-            </p>
-            <div v-if="unansweredCount > 0" class="mt-2 text-yellow-600">
-              Warning: {{ unansweredCount }} questions unanswered.
+    <transition name="fade">
+      <div v-if="showSubmitModal" class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center z-50 p-4" @click.self="showSubmitModal = false">
+        <div class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+          <div class="p-6">
+            <div class="h-12 w-12 rounded-2xl bg-blue-50 text-blue-600 border border-blue-100/50 flex items-center justify-center mb-4">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
             </div>
-          </div>
-          <div class="mt-6 flex justify-end space-x-3">
-            <button @click="showSubmitModal = false" class="bg-gray-500 text-white px-4 py-2 rounded hover:bg-gray-600">Cancel</button>
-            <button @click="confirmSubmit" class="bg-indigo-600 text-white px-4 py-2 rounded hover:bg-indigo-700">Submit</button>
+            <h3 class="text-base font-bold text-slate-900 font-display uppercase tracking-wider">Finish Assessment</h3>
+            <p class="text-slate-500 text-xs mt-2 leading-relaxed font-medium">
+              Are you sure you want to submit? You have answered <strong class="text-slate-950 font-bold">{{ answeredCount }}</strong> out of <strong class="text-slate-950 font-bold">{{ questions.length }}</strong> questions.
+            </p>
+            <div v-if="unansweredCount > 0" class="mt-3.5 p-3 rounded-2xl bg-rose-50 border border-rose-100 text-xs text-rose-800 font-bold flex items-center gap-2">
+              <svg class="w-4 h-4 text-rose-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+              </svg>
+              <span>Caution: You have {{ unansweredCount }} unanswered question(s).</span>
+            </div>
+
+            <div class="flex gap-3 justify-end mt-6 border-t border-slate-100 pt-4">
+              <button @click="showSubmitModal = false" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition uppercase tracking-wider">
+                Cancel
+              </button>
+              <button @click="confirmSubmit" class="rounded-xl bg-blue-600 hover:bg-blue-700 px-6 py-2.5 text-xs font-bold text-white shadow-sm shadow-blue-500/10 transition uppercase tracking-wider">
+                Yes, Submit
+              </button>
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </transition>
   </div>
 </template>
 
@@ -111,6 +150,12 @@ const saveStatusTimer = ref(null)
 const submitting = ref(false)
 const submitError = ref('')
 
+const webcam = ref(null)
+const cameraActive = ref(false)
+const stream = ref(null)
+const wasAutoSubmitted = ref(false)
+const debounceTimer = ref(null)
+
 const currentQuestion = computed(() => questions.value[currentQuestionIndex.value])
 
 const answeredCount = computed(() => 
@@ -133,9 +178,8 @@ const updateResponse = (questionId, data) => {
   debounceTimer.value = setTimeout(() => saveProgress(), 2000)
 }
 
-let debounceTimer = ref(null)
-
 const saveProgress = async () => {
+  if (wasAutoSubmitted.value) return
   const token = document.querySelector('meta[name="csrf-token"]')?.content || ''
   try {
     const response = await fetch(`/student/attempts/${props.attempt.id}/save-progress`, {
@@ -194,6 +238,7 @@ const submitTest = () => {
 const confirmSubmit = () => {
   submitting.value = true
   submitError.value = ''
+  removeAntiCheatListeners()
 
   router.post(`/student/attempts/${props.attempt.id}/complete`, {}, {
     onSuccess: () => {
@@ -202,6 +247,7 @@ const confirmSubmit = () => {
     onError: (errors) => {
       console.error('Failed to submit test:', errors)
       submitError.value = errors?.message || 'Failed to submit test. Please try again.'
+      addAntiCheatListeners()
     },
     onFinish: () => {
       submitting.value = false
@@ -209,7 +255,97 @@ const confirmSubmit = () => {
   })
 }
 
+// Function to start camera
+const startCamera = async () => {
+  try {
+    const mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 320, height: 320, facingMode: 'user' },
+      audio: false
+    })
+    stream.value = mediaStream
+    if (webcam.value) {
+      webcam.value.srcObject = mediaStream
+    }
+    cameraActive.value = true
+  } catch (err) {
+    console.error('Webcam error:', err)
+    cameraActive.value = false
+  }
+}
+
+// Function to stop camera
+const stopCamera = () => {
+  if (stream.value) {
+    stream.value.getTracks().forEach(track => track.stop())
+    stream.value = null
+  }
+  cameraActive.value = false
+}
+
+// Anti-Cheat: Auto-submit test
+const autoSubmitTest = () => {
+  if (wasAutoSubmitted.value || submitting.value) return
+  wasAutoSubmitted.value = true
+  submitting.value = true
+
+  // Disable event listeners to avoid double triggering
+  removeAntiCheatListeners()
+
+  const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || ''
+
+  // Trigger auto-submit in background using fetch with keepalive to ensure it goes through even if tab is closing
+  fetch(`/student/attempts/${props.attempt.id}/complete`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-TOKEN': csrfToken,
+      'Accept': 'application/json',
+    },
+    body: JSON.stringify({ time_spent_seconds: 0 }),
+    keepalive: true
+  }).catch(err => console.error('Fetch keepalive failed:', err))
+
+  // Simultaneously use standard Inertia route to submit and redirect user
+  router.post(`/student/attempts/${props.attempt.id}/complete`, {
+    time_spent_seconds: 0
+  }, {
+    onFinish: () => {
+      submitting.value = false
+      router.visit('/student/results')
+    }
+  })
+}
+
+// Event handlers
+const handleVisibilityChange = () => {
+  if (document.hidden) {
+    console.log('Tab visibility changed - auto submitting test')
+    autoSubmitTest()
+  }
+}
+
+const handleWindowBlur = () => {
+  console.log('Window lost focus - auto submitting test')
+  autoSubmitTest()
+}
+
+const addAntiCheatListeners = () => {
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  window.addEventListener('blur', handleWindowBlur)
+}
+
+const removeAntiCheatListeners = () => {
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  window.removeEventListener('blur', handleWindowBlur)
+}
+
 onMounted(() => {
+  // Start camera
+  startCamera()
+
+  // Add anti-cheat listeners
+  addAntiCheatListeners()
+
   // Load saved responses if any
   if (props.attempt.responses) {
     try {
@@ -234,12 +370,24 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  stopCamera()
+  removeAntiCheatListeners()
   if (autoSaveTimer.value) clearInterval(autoSaveTimer.value)
   window.removeEventListener('beforeunload', beforeUnload)
 })
 
 const beforeUnload = (e) => {
+  if (wasAutoSubmitted.value || submitting.value) return
   e.preventDefault()
   e.returnValue = ''
 }
 </script>
+
+<style scoped>
+.fade-enter-active, .fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+.fade-enter-from, .fade-leave-to {
+  opacity: 0;
+}
+</style>

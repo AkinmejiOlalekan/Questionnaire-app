@@ -1,122 +1,142 @@
 <template>
-  <div class="min-h-screen bg-gray-100">
-    <nav class="bg-white shadow-lg">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between h-16 items-center">
-          <div class="flex items-center gap-10">
-            <h1 class="text-xl font-bold text-gray-800">Examiner Panel</h1>
-            <div class="hidden md:flex items-center space-x-3">
-              <Link :href="route('examiner.dashboard')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Dashboard</Link>
-              <Link :href="route('examiner.questionnaires')" class="px-3 py-2 rounded-md text-sm font-medium bg-indigo-100 text-indigo-700">Questionnaires</Link>
-              <Link :href="route('examiner.questions')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Question Bank</Link>
-              <Link :href="route('examiner.grading')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Grading Queue</Link>
-              <Link :href="route('examiner.reports')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Reports</Link>
-            </div>
+  <ExaminerLayout :user="user">
+    <!-- Header Hero block -->
+    <div class="relative overflow-hidden rounded-3xl bg-slate-950 p-8 text-white shadow-lg shadow-slate-950/15 mb-8 border border-slate-900">
+      <!-- Glow spot -->
+      <div class="absolute right-0 top-0 -translate-x-6 -translate-y-6 w-96 h-96 rounded-full bg-blue-600/20 blur-3xl pointer-events-none"></div>
+      
+      <div class="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+        <div>
+          <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight font-display mb-2">Edit Questionnaire</h2>
+          <p class="text-slate-400 text-xs md:text-sm font-medium leading-relaxed">
+            Update questionnaire instructions, time configurations, accessibility timeframes, and publishing status.
+          </p>
+        </div>
+        <Link :href="route('examiner.questionnaires')" class="inline-flex items-center justify-center rounded-2xl bg-blue-900 hover:bg-blue-950 text-white font-bold px-5 py-3.5 text-xs shadow-sm transition uppercase tracking-wider flex-shrink-0">
+          ← Back to List
+        </Link>
+      </div>
+    </div>
+
+    <!-- Edit Form Container -->
+    <form @submit.prevent="submitForm" class="space-y-8">
+      <!-- General Settings -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+        <div>
+          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">General Settings</h3>
+          <p class="text-slate-500 text-xs font-semibold">Change title, descriptions, or exam instructions.</p>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Title</label>
+            <input type="text" v-model="form.title" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <p v-if="form.errors.title" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.title }}</p>
           </div>
-          <div class="flex items-center gap-4">
-            <div class="text-right">
-              <p class="text-sm font-medium text-gray-900">{{ user.first_name }} {{ user.last_name }}</p>
-              <p class="text-xs text-gray-500">Examiner</p>
-            </div>
-            <button @click="logout" class="px-4 py-2 rounded-md bg-red-600 text-white text-sm font-semibold hover:bg-red-700">Logout</button>
+
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Description</label>
+            <textarea v-model="form.description" rows="3" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150"></textarea>
+            <p v-if="form.errors.description" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.description }}</p>
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Instructions</label>
+            <textarea v-model="form.instructions" rows="3" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150"></textarea>
           </div>
         </div>
       </div>
-    </nav>
 
-    <main class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 mb-8">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <!-- timing and controls -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+        <div>
+          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Time & Policy Controls</h3>
+          <p class="text-slate-500 text-xs font-semibold">Alter assessment durations, constraints, and scheduling times.</p>
+        </div>
+
+        <div class="grid gap-6 sm:grid-cols-2">
           <div>
-            <h2 class="text-2xl font-semibold text-slate-900">Edit questionnaire</h2>
-            <p class="mt-2 text-slate-600">Update the questionnaire details and scheduling information.</p>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Time Limit (Minutes)</label>
+            <input type="number" min="1" v-model="form.time_limit_minutes" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <p v-if="form.errors.time_limit_minutes" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.time_limit_minutes }}</p>
           </div>
-          <Link :href="route('examiner.questionnaires')" class="inline-flex items-center justify-center rounded-2xl bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-200">Back to list</Link>
+
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Passing Score Percentage (%)</label>
+            <input type="number" min="0" step="0.1" v-model="form.passing_score" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <p v-if="form.errors.passing_score" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.passing_score }}</p>
+          </div>
+        </div>
+
+        <div class="grid gap-6 sm:grid-cols-2 border-t border-slate-100 pt-6">
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Available From</label>
+            <input type="datetime-local" v-model="form.available_from" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-950 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+          </div>
+
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Available Until</label>
+            <input type="datetime-local" v-model="form.available_until" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-950 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+          </div>
         </div>
       </div>
 
-      <form @submit.prevent="submitForm" class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 space-y-6">
-        <div>
-          <label class="block text-sm font-medium text-slate-700">Title</label>
-          <input type="text" v-model="form.title" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-          <p v-if="form.errors.title" class="mt-1 text-sm text-rose-600">{{ form.errors.title }}</p>
+      <!-- Action and Status -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="w-full sm:max-w-xs">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Publishing Status</label>
+          <select v-model="form.status" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:outline-none transition duration-150 font-display font-semibold uppercase tracking-wider">
+            <option value="draft">Draft Mode</option>
+            <option value="published">Published</option>
+          </select>
         </div>
-
-        <div>
-          <label class="block text-sm font-medium text-slate-700">Description</label>
-          <textarea v-model="form.description" rows="4" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none"></textarea>
-          <p v-if="form.errors.description" class="mt-1 text-sm text-rose-600">{{ form.errors.description }}</p>
-        </div>
-
-        <div>
-          <label class="block text-sm font-medium text-slate-700">Instructions</label>
-          <textarea v-model="form.instructions" rows="4" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none"></textarea>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Time limit (minutes)</label>
-            <input type="number" min="1" v-model="form.time_limit_minutes" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-            <p v-if="form.errors.time_limit_minutes" class="mt-1 text-sm text-rose-600">{{ form.errors.time_limit_minutes }}</p>
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Passing score</label>
-            <input type="number" min="0" step="0.1" v-model="form.passing_score" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-            <p v-if="form.errors.passing_score" class="mt-1 text-sm text-rose-600">{{ form.errors.passing_score }}</p>
-          </div>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Available from</label>
-            <input type="datetime-local" v-model="form.available_from" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-          </div>
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Available until</label>
-            <input type="datetime-local" v-model="form.available_until" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-          </div>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label class="block text-sm font-medium text-slate-700">Status</label>
-            <select v-model="form.status" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none">
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
-            </select>
-          </div>
-          <div class="flex items-end">
-            <button type="submit" class="inline-flex w-full items-center justify-center rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50" :disabled="form.processing">
-              {{ form.processing ? 'Saving...' : 'Save changes' }}
-            </button>
-          </div>
-        </div>
-      </form>
-
-      <div class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 mt-8">
-        <h3 class="text-xl font-semibold text-slate-900">Current questions</h3>
-        <p class="mt-2 text-sm text-slate-500">Questions cannot be edited here yet, but you can update the questionnaire metadata.</p>
-        <ol class="mt-6 space-y-4">
-          <li v-for="question in questionnaire.questions" :key="question.id" class="rounded-3xl border border-slate-200 bg-slate-50 p-6">
-            <div class="flex items-start justify-between gap-4">
-              <div>
-                <p class="font-semibold text-slate-900">{{ question.text }}</p>
-                <p class="mt-2 text-sm text-slate-500">Type: {{ question.type }}</p>
-              </div>
-              <div class="text-sm text-slate-600">Points: {{ question.points || 0 }}</div>
-            </div>
-            <div v-if="question.options && question.options.length" class="mt-4 grid gap-2">
-              <div v-for="option in question.options" :key="option.id" class="text-sm text-slate-700">• {{ option.text }}</div>
-            </div>
-          </li>
-        </ol>
+        
+        <button type="submit" class="w-full sm:w-auto inline-flex items-center justify-center rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-3.5 text-xs shadow-sm shadow-blue-500/10 transition disabled:opacity-50 tracking-wider uppercase" :disabled="form.processing">
+          {{ form.processing ? 'Saving...' : 'Save Changes' }}
+        </button>
       </div>
-    </main>
-  </div>
+    </form>
+
+    <!-- Current Questions display -->
+    <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm mt-8 space-y-6">
+      <div>
+        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Current Question Pool</h3>
+        <p class="text-slate-500 text-xs font-semibold">Questions associated with this quiz cannot be edited here. Update them in the Question Bank tab.</p>
+      </div>
+
+      <div v-if="!questionnaire.questions || !questionnaire.questions.length" class="text-center p-8 bg-slate-50 rounded-2xl border border-slate-100 text-slate-400 font-semibold text-xs uppercase tracking-wider">
+        No questions currently loaded in this quiz.
+      </div>
+      
+      <ol v-else class="space-y-4">
+        <li v-for="(question, qIndex) in questionnaire.questions" :key="question.id" class="bg-blue-50/20 border border-blue-100/10 rounded-2xl p-5 md:p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-xs font-bold text-slate-400 uppercase tracking-wider font-display">Question {{ qIndex + 1 }}</p>
+              <h4 class="text-sm font-bold text-slate-900 mt-1.5 leading-relaxed">{{ question.text }}</h4>
+              <p class="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-wider">Type: {{ question.type.replace('_', ' ') }}</p>
+            </div>
+            <span class="inline-flex items-center px-3 py-1 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-bold text-slate-600 font-display flex-shrink-0">
+              {{ question.points || 0 }} {{ question.points === 1 ? 'Point' : 'Points' }}
+            </span>
+          </div>
+          
+          <div v-if="question.options && question.options.length" class="grid gap-2 border-t border-slate-200/40 pt-3.5">
+            <div v-for="option in question.options" :key="option.id" class="flex items-center gap-2 text-xs font-semibold" :class="option.is_correct ? 'text-blue-700' : 'text-slate-600'">
+              <span class="h-1.5 w-1.5 rounded-full" :class="option.is_correct ? 'bg-blue-600' : 'bg-slate-400'"></span>
+              <span>{{ option.text }}</span>
+              <span v-if="option.is_correct" class="text-[9px] font-bold uppercase bg-blue-50 text-blue-600 border border-blue-100 px-1.5 py-0.5 rounded-md ml-1.5">Correct</span>
+            </div>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </ExaminerLayout>
 </template>
 
 <script setup>
-import { Link, useForm, router } from '@inertiajs/vue3'
+import { useForm, router, Link } from '@inertiajs/vue3'
+import ExaminerLayout from '@/Components/ExaminerLayout.vue'
 
 const props = defineProps({
   user: Object,
@@ -140,12 +160,6 @@ const submitForm = () => {
     onSuccess: () => {
       router.visit(route('examiner.questionnaires'))
     },
-  })
-}
-
-const logout = () => {
-  router.post('/logout', {}, {
-    onSuccess: () => router.visit('/'),
   })
 }
 </script>

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Questionnaire;
 use App\Models\Attempt;
 use App\Models\Response;
+use App\Models\ResponseOption;
 use App\Services\GradingService;
 use App\Http\Requests\SubmitResponseRequest;
 use App\Http\Requests\StartAttemptRequest;

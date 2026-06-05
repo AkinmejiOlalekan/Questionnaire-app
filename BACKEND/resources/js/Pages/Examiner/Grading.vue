@@ -1,105 +1,111 @@
 <template>
-  <div class="min-h-screen bg-gray-100">
-    <nav class="bg-white shadow-lg">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between h-16 items-center">
-          <div class="flex items-center gap-10">
-            <h1 class="text-xl font-bold text-gray-800">Examiner Panel</h1>
-            <div class="hidden md:flex items-center space-x-3">
-              <Link :href="route('examiner.dashboard')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Dashboard</Link>
-              <Link :href="route('examiner.questionnaires')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Questionnaires</Link>
-              <Link :href="route('examiner.questions')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Question Bank</Link>
-              <Link :href="route('examiner.grading')" class="px-3 py-2 rounded-md text-sm font-medium bg-yellow-100 text-yellow-700">Grading Queue</Link>
-              <Link :href="route('examiner.reports')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Reports</Link>
-            </div>
-          </div>
-          <div class="flex items-center gap-4">
-            <div class="text-right">
-              <p class="text-sm font-medium text-gray-900">{{ user.first_name }} {{ user.last_name }}</p>
-              <p class="text-xs text-gray-500">Examiner</p>
-            </div>
-            <button @click="logout" class="px-4 py-2 rounded-md bg-red-600 text-white text-sm font-semibold hover:bg-red-700">Logout</button>
-          </div>
+  <ExaminerLayout :user="user">
+    <!-- Header Hero block -->
+    <div class="relative overflow-hidden rounded-3xl bg-slate-950 p-8 text-white shadow-lg shadow-slate-950/15 mb-8 border border-slate-900">
+      <!-- Glow spot -->
+      <div class="absolute right-0 top-0 -translate-x-6 -translate-y-6 w-96 h-96 rounded-full bg-blue-600/20 blur-3xl pointer-events-none"></div>
+      
+      <div class="relative max-w-xl">
+        <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight font-display mb-2">Grading Queue</h2>
+        <p class="text-slate-400 text-xs md:text-sm font-medium leading-relaxed">
+          Review candidate responses, input manual points for essay text inputs, and release grade outcomes.
+        </p>
+      </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="grid gap-6 lg:grid-cols-3 items-start">
+      <!-- Left sidebar: List of pending items -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 shadow-sm space-y-4">
+        <div>
+          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Pending Submissions</h3>
+          <p class="text-slate-500 text-xs font-semibold">Select a candidate submission to grade.</p>
+        </div>
+
+        <div v-if="pendingGrading.length === 0" class="text-center p-6 bg-slate-50 rounded-2xl text-xs font-semibold text-slate-400 uppercase tracking-wider">
+          Queue is empty
+        </div>
+
+        <div v-else class="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
+          <button 
+            v-for="attempt in pendingGrading" 
+            :key="attempt.id" 
+            @click="selectAttempt(attempt)" 
+            :class="selectedAttempt && selectedAttempt.id === attempt.id ? 'bg-blue-50/50 border-blue-600/60 ring-1 ring-blue-500/10 text-blue-900' : 'border-slate-200/80 bg-slate-50/50 text-slate-700 hover:bg-slate-50'" 
+            class="w-full border rounded-2xl px-4 py-3 text-left transition duration-200 flex flex-col gap-1 focus:outline-none"
+          >
+            <p class="text-xs font-bold font-display">{{ attempt.user.first_name }} {{ attempt.user.last_name }}</p>
+            <p class="text-[10px] font-semibold text-slate-500 leading-snug truncate w-full">{{ attempt.questionnaire.title }}</p>
+          </button>
         </div>
       </div>
-    </nav>
 
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      <div class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8">
-        <h2 class="text-2xl font-semibold text-slate-900">Grading queue</h2>
-        <p class="mt-2 text-slate-600">Review student submissions and publish scores for completed questionnaires.</p>
-      </div>
-
-      <div class="grid gap-6 lg:grid-cols-3">
-        <aside class="rounded-3xl border border-slate-200 bg-white shadow-sm p-6">
-          <h3 class="text-lg font-semibold text-slate-900">Pending submissions</h3>
-          <p class="mt-2 text-sm text-slate-500">Select a submission to review and grade.</p>
-          <div class="mt-6 space-y-3">
-            <button v-for="attempt in pendingGrading" :key="attempt.id" @click="selectAttempt(attempt)" :class="selectedAttempt && selectedAttempt.id === attempt.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-900'" class="w-full rounded-2xl px-4 py-3 text-left text-sm font-medium hover:bg-indigo-600 hover:text-white transition">
-              <p>{{ attempt.user.first_name }} {{ attempt.user.last_name }}</p>
-              <p class="text-xs text-slate-500">{{ attempt.questionnaire.title }}</p>
-            </button>
+      <!-- Right Panel: Grading review interface -->
+      <div class="lg:col-span-2 bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm">
+        <div v-if="!selectedAttempt" class="text-center py-20">
+          <div class="h-12 w-12 rounded-2xl bg-blue-50/80 text-blue-600 border border-blue-100/50 flex items-center justify-center mx-auto mb-4">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+            </svg>
           </div>
-        </aside>
+          <h4 class="text-slate-900 font-bold font-display uppercase tracking-wider text-xs">No Attempt Selected</h4>
+          <p class="text-slate-400 text-xs mt-1 font-medium max-w-xs mx-auto">Choose a candidate from the left list queue to grade their questionnaire answers.</p>
+        </div>
 
-        <section class="lg:col-span-2 rounded-3xl border border-slate-200 bg-white shadow-sm p-8">
-          <div v-if="!selectedAttempt" class="text-center py-16 text-slate-500">
-            Select a submission on the left to display grading details.
+        <div v-else class="space-y-6">
+          <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between border-b border-slate-100 pb-5">
+            <div>
+              <span class="text-[9px] font-bold text-blue-600 uppercase tracking-widest font-display">Evaluation Panel</span>
+              <h3 class="text-base font-bold text-slate-950 font-display mt-0.5">{{ selectedAttempt.questionnaire.title }}</h3>
+            </div>
+            <div class="rounded-2xl bg-blue-50/50 border border-blue-100/50 px-4.5 py-2 text-[10px] font-bold text-blue-900 font-display flex-shrink-0">
+              Attempt #{{ selectedAttempt.attempt_number }} • {{ formatDateTime(selectedAttempt.completed_at) }}
+            </div>
           </div>
 
-          <div v-else>
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <p class="text-xs uppercase tracking-[0.2em] text-slate-400">Review</p>
-                <h3 class="text-2xl font-semibold text-slate-900">{{ selectedAttempt.questionnaire.title }}</h3>
-              </div>
-              <div class="rounded-2xl bg-slate-50 px-4 py-2 text-sm font-medium text-slate-700">
-                Attempt #{{ selectedAttempt.attempt_number }} • {{ formatDateTime(selectedAttempt.completed_at) }}
-              </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="rounded-2xl border border-slate-200/80 bg-slate-50/30 p-4">
+              <p class="text-[9px] uppercase font-bold tracking-wider text-slate-400">Candidate Student</p>
+              <p class="mt-1.5 text-xs font-bold text-slate-800 font-display">{{ selectedAttempt.user.first_name }} {{ selectedAttempt.user.last_name }}</p>
+              <p class="text-[10px] text-slate-400 font-semibold mt-0.5">{{ selectedAttempt.user.email }}</p>
+            </div>
+            <div class="rounded-2xl border border-slate-200/80 bg-slate-50/30 p-4">
+              <p class="text-[9px] uppercase font-bold tracking-wider text-slate-400">Auto Score Outcome</p>
+              <p class="mt-1.5 text-xs font-bold text-slate-800 font-display">{{ formatScore(selectedAttempt.auto_score) }}%</p>
+              <p class="text-[10px] text-slate-400 font-semibold mt-0.5">Max Possible: {{ formatScore(selectedAttempt.max_possible_score) }} Points</p>
+            </div>
+          </div>
+
+          <form @submit.prevent="submitGrade" class="space-y-6 border-t border-slate-100 pt-6">
+            <div>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Manual Score Awarded</label>
+              <input type="number" min="0" step="0.1" v-model.number="gradeForm.manual_score" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
             </div>
 
-            <div class="mt-6 grid gap-4 sm:grid-cols-2">
-              <div class="rounded-2xl bg-slate-50 p-4">
-                <p class="text-xs uppercase tracking-[0.2em] text-slate-400">Student</p>
-                <p class="mt-2 text-lg font-semibold text-slate-900">{{ selectedAttempt.user.first_name }} {{ selectedAttempt.user.last_name }}</p>
-                <p class="text-sm text-slate-500">{{ selectedAttempt.user.email }}</p>
-              </div>
-              <div class="rounded-2xl bg-slate-50 p-4">
-                <p class="text-xs uppercase tracking-[0.2em] text-slate-400">Auto score</p>
-                <p class="mt-2 text-lg font-semibold text-slate-900">{{ formatScore(selectedAttempt.auto_score) }}</p>
-                <p class="text-sm text-slate-500">Max score {{ formatScore(selectedAttempt.max_possible_score) }}</p>
-              </div>
+            <div>
+              <label class="flex items-center gap-2.5 cursor-pointer">
+                <input type="checkbox" v-model="gradeForm.results_published" class="h-4.5 w-4.5 text-blue-600 rounded border-slate-300 focus:ring-blue-500" />
+                <span class="text-xs font-semibold text-slate-700">Release & Publish Results Instantly</span>
+              </label>
             </div>
 
-            <form @submit.prevent="submitGrade" class="mt-8 space-y-6">
-              <div>
-                <label class="block text-sm font-medium text-slate-700">Manual score</label>
-                <input type="number" min="0" step="0.1" v-model.number="gradeForm.manual_score" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-              </div>
-              <div>
-                <label class="inline-flex items-center gap-2 text-sm text-slate-700">
-                  <input type="checkbox" v-model="gradeForm.results_published" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-                  Publish results immediately
-                </label>
-              </div>
-
-              <div class="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
-                <p class="text-sm text-slate-500">Save the grade and optionally publish the results for this attempt.</p>
-                <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-yellow-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-yellow-700 disabled:opacity-50" :disabled="gradeForm.processing">
-                  {{ gradeForm.processing ? 'Saving...' : 'Submit grade' }}
-                </button>
-              </div>
-            </form>
-          </div>
-        </section>
+            <div class="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center pt-4 border-t border-slate-100">
+              <p class="text-xs text-slate-400 leading-relaxed font-medium max-w-sm">Saving details releases manual scores immediately. Check publish trigger to open outcomes to candidate dashboard views.</p>
+              <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-3.5 text-xs shadow-sm shadow-blue-500/10 transition disabled:opacity-50 tracking-wider uppercase" :disabled="gradeForm.processing">
+                {{ gradeForm.processing ? 'Saving...' : 'Submit Evaluation' }}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
-    </main>
-  </div>
+    </div>
+  </ExaminerLayout>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
-import { Link, useForm, router } from '@inertiajs/vue3'
+import { ref } from 'vue'
+import { useForm, router } from '@inertiajs/vue3'
+import ExaminerLayout from '@/Components/ExaminerLayout.vue'
 
 const props = defineProps({
   user: Object,
@@ -131,16 +137,13 @@ const submitGrade = () => {
 
 const formatDateTime = (date) => {
   if (!date) return 'N/A'
-  return new Date(date).toLocaleString()
+  return new Date(date).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  })
 }
 
 const formatScore = (value) => {
   return value === null || value === undefined ? '-' : Number(value).toFixed(2)
-}
-
-const logout = () => {
-  router.post('/logout', {}, {
-    onSuccess: () => router.visit('/'),
-  })
 }
 </script>

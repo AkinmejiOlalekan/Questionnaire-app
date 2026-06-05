@@ -445,42 +445,7 @@ Route::middleware(['web'])->group(function () {
                     ->first();
 
                 if ($existingAttempt) {
-                    $existingAttempt->responses = json_decode($existingAttempt->progress_data, true)['responses'] ?? [];
-                    $existingAttempt->current_question_index = json_decode($existingAttempt->progress_data, true)['current_question_index'] ?? 0;
-
-                    $q = $existingAttempt->questionnaire()->with('questions.options')->first();
-                    $questions = $q->questions->map(function($question) {
-                        return [
-                            'id' => $question->id,
-                            'type' => $question->type,
-                            'text' => $question->text,
-                            'points' => $question->points,
-                            'max_words' => $question->max_words ?? null,
-                            'min_words' => $question->min_words ?? null,
-                            'options' => $question->options->map(function($opt) { return ['id' => $opt->id, 'text' => $opt->text]; })->toArray(),
-                        ];
-                    })->toArray();
-
-                    $questionnairePayload = [
-                        'id' => $q->id,
-                        'title' => $q->title,
-                        'time_limit_minutes' => $q->time_limit_minutes,
-                        'question_display_mode' => $q->question_display_mode,
-                        'questions' => $questions,
-                    ];
-
-                    return Inertia::render('Student/TakeTest', [
-                        'attempt' => $existingAttempt,
-                        'questionnaire' => $questionnairePayload,
-                        'user' => [
-                            'id' => $user->id,
-                            'username' => $user->username,
-                            'first_name' => $user->first_name,
-                            'last_name' => $user->last_name,
-                            'email' => $user->email,
-                            'role' => $user->role->slug ?? 'student',
-                        ]
-                    ]);
+                    return redirect()->route('student.take-test', $existingAttempt->id);
                 }
 
                 $maxAttempts = $questionnaire->allowed_attempts ?? 1;
@@ -492,46 +457,6 @@ Route::middleware(['web'])->group(function () {
                     return $fail('You have used all ' . $maxAttempts . ' allowed attempt(s) for this questionnaire.');
                 }
 
-
-                if ($existingAttempt) {
-                    $existingAttempt->responses = json_decode($existingAttempt->progress_data, true)['responses'] ?? [];
-                    $existingAttempt->current_question_index = json_decode($existingAttempt->progress_data, true)['current_question_index'] ?? 0;
-
-                    $q = $existingAttempt->questionnaire()->with('questions.options')->first();
-                    $questions = $q->questions->map(function($question) {
-                        return [
-                            'id' => $question->id,
-                            'type' => $question->type,
-                            'text' => $question->text,
-                            'points' => $question->points,
-                            'max_words' => $question->max_words ?? null,
-                            'min_words' => $question->min_words ?? null,
-                            'options' => $question->options->map(function($opt) { return ['id' => $opt->id, 'text' => $opt->text]; })->toArray(),
-                        ];
-                    })->toArray();
-
-                    $questionnairePayload = [
-                        'id' => $q->id,
-                        'title' => $q->title,
-                        'time_limit_minutes' => $q->time_limit_minutes,
-                        'question_display_mode' => $q->question_display_mode,
-                        'questions' => $questions,
-                    ];
-
-                    return Inertia::render('Student/TakeTest', [
-                        'attempt' => $existingAttempt,
-                        'questionnaire' => $questionnairePayload,
-                        'user' => [
-                            'id' => $user->id,
-                            'username' => $user->username,
-                            'first_name' => $user->first_name,
-                            'last_name' => $user->last_name,
-                            'email' => $user->email,
-                            'role' => $user->role->slug ?? 'student',
-                        ]
-                    ]);
-                }
-                
                 $attemptNumber = $attemptsUsed + 1;
                 
                 $attempt = \App\Models\Attempt::create([
@@ -543,42 +468,7 @@ Route::middleware(['web'])->group(function () {
                     'progress_data' => json_encode(['current_question_index' => 0, 'responses' => []]),
                 ]);
                 
-                $attempt->responses = [];
-                $attempt->current_question_index = 0;
-
-                $q = $questionnaire->load('questions.options');
-                $questions = $q->questions->map(function($question) {
-                    return [
-                        'id' => $question->id,
-                        'type' => $question->type,
-                        'text' => $question->text,
-                        'points' => $question->points,
-                        'max_words' => $question->max_words ?? null,
-                        'min_words' => $question->min_words ?? null,
-                        'options' => $question->options->map(function($opt) { return ['id' => $opt->id, 'text' => $opt->text]; })->toArray(),
-                    ];
-                })->toArray();
-
-                $questionnairePayload = [
-                    'id' => $q->id,
-                    'title' => $q->title,
-                    'time_limit_minutes' => $q->time_limit_minutes,
-                    'question_display_mode' => $q->question_display_mode,
-                    'questions' => $questions,
-                ];
-
-                return Inertia::render('Student/TakeTest', [
-                    'attempt' => $attempt,
-                    'questionnaire' => $questionnairePayload,
-                    'user' => [
-                        'id' => $user->id,
-                        'username' => $user->username,
-                        'first_name' => $user->first_name,
-                        'last_name' => $user->last_name,
-                        'email' => $user->email,
-                        'role' => $user->role->slug ?? 'student',
-                    ]
-                ]);
+                return redirect()->route('student.take-test', $attempt->id);
             })->name('attempts.start');
             
             // Save progress route
@@ -895,7 +785,7 @@ Route::middleware(['web'])->group(function () {
                 $questionnaire = \App\Models\Questionnaire::with('questions.options')->findOrFail($id);
 
                 // Only the creator or administrators can view this page
-                if ($questionnaire->created_by !== $user->id && !$user->isAdministrator()) {
+                if ((int)$questionnaire->created_by !== (int)$user->id && !$user->isAdministrator()) {
                     abort(404);
                 }
 
@@ -915,7 +805,7 @@ Route::middleware(['web'])->group(function () {
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::with('questions.options')->findOrFail($id);
 
-                if ($questionnaire->created_by !== $user->id && !$user->isAdministrator()) {
+                if ((int)$questionnaire->created_by !== (int)$user->id && !$user->isAdministrator()) {
                     abort(404);
                 }
 
@@ -936,7 +826,7 @@ Route::middleware(['web'])->group(function () {
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::findOrFail($id);
 
-                if ($questionnaire->created_by !== $user->id && !$user->isAdministrator()) {
+                if ((int)$questionnaire->created_by !== (int)$user->id && !$user->isAdministrator()) {
                     abort(404);
                 }
 
@@ -1053,14 +943,14 @@ Route::middleware(['web'])->group(function () {
             Route::post('/questions/import', function (Request $request) {
                 $user = auth()->user();
                 $request->validate([
-                    'question_file' => 'required_without:question_file_url|file|mimes:csv,txt,json,docx',
+                    'question_file' => 'required_without:question_file_url|file|mimes:csv,txt,json,docx,xlsx,xls,zip',
                     'question_file_url' => 'required_without:question_file|nullable|url',
                 ]);
 
                 $questions = [];
                 $content = '';
                 $extension = null;
-                $tempDocxPath = null;
+                $tempFilePath = null;
 
                 $allowedQuestionTypes = ['single_choice', 'multiple_choice', 'free_text'];
 
@@ -1117,7 +1007,7 @@ Route::middleware(['web'])->group(function () {
                     if (is_array($options)) {
                         return array_values(array_filter(array_map(function ($option) {
                             if (is_string($option)) {
-                                $o = preg_replace('/^\s*\d+\.\s*/', '', $option); // strip numeric prefixes like "1. "
+                                $o = preg_replace('/^\s*\d+\.\s*/', '', $option);
                                 $o = preg_replace('/^[A-Z]\)\s*/', '', $o);
                                 $o = preg_replace('/^[A-Z]\.\s*/', '', $o);
                                 return trim($o);
@@ -1137,20 +1027,25 @@ Route::middleware(['web'])->group(function () {
                         if ($options === '') {
                             return [];
                         }
+
                         if (str_contains($options, '|')) {
-                            return array_map(function($o) {
-                                $o = preg_replace('/^\s*\d+\.\s*/', '', $o);
-                                $o = preg_replace('/^[A-Z]\)\s*/', '', $o);
-                                $o = preg_replace('/^[A-Z]\.\s*/', '', $o);
-                                return trim($o);
-                            }, explode('|', $options));
+                            $parts = explode('|', $options);
+                        } elseif (preg_match('/[\r\n]/', $options)) {
+                            $parts = preg_split('/[\r\n]+/', $options);
+                        } elseif (str_contains($options, ';')) {
+                            $parts = explode(';', $options);
+                        } elseif (str_contains($options, ',')) {
+                            $parts = explode(',', $options);
+                        } else {
+                            $parts = [$options];
                         }
-                        return array_map(function($o) {
+
+                        return array_values(array_filter(array_map(function($o) {
                             $o = preg_replace('/^\s*\d+\.\s*/', '', $o);
                             $o = preg_replace('/^[A-Z]\)\s*/', '', $o);
                             $o = preg_replace('/^[A-Z]\.\s*/', '', $o);
                             return trim($o);
-                        }, preg_split('/[\r\n]+/', $options));
+                        }, $parts), fn ($value) => $value !== null && $value !== ''));
                     }
 
                     return [];
@@ -1173,18 +1068,54 @@ Route::middleware(['web'])->group(function () {
                     return [];
                 };
 
-                $normalizeImportedQuestion = function ($item) use ($normalizeType, $normalizeNumber, $normalizeOptions, $normalizeCorrectOptions) {
-                    // Handle type field - try multiple column name variants
+                $extractOptionColumns = function ($item) {
+                    $options = [];
+                    $optionKeys = [];
+                    foreach ($item as $key => $value) {
+                        $cleanKey = trim(strtolower((string) $key));
+                        if (in_array($cleanKey, ['options', 'choices', 'selects', 'option', 'choice', 'select'], true)) {
+                            continue;
+                        }
+                        if (preg_match('/^(option|choice|select)[\s_-]?([a-z0-9]+)$/i', $cleanKey, $matches)) {
+                            $suffix = $matches[2];
+                            $optionKeys[] = [
+                                'key' => $key,
+                                'value' => $value,
+                                'suffix' => $suffix
+                            ];
+                        }
+                    }
+
+                    if (!empty($optionKeys)) {
+                        usort($optionKeys, function ($a, $b) {
+                            $sa = $a['suffix'];
+                            $sb = $b['suffix'];
+                            if (is_numeric($sa) && is_numeric($sb)) {
+                                return (int)$sa - (int)$sb;
+                            }
+                            return strcmp($sa, $sb);
+                        });
+
+                        foreach ($optionKeys as $opt) {
+                            $val = trim((string)$opt['value']);
+                            if ($val !== '') {
+                                $options[] = $val;
+                            }
+                        }
+                    }
+                    return $options;
+                };
+
+                $normalizeImportedQuestion = function ($item) use ($normalizeType, $normalizeNumber, $normalizeOptions, $normalizeCorrectOptions, $extractOptionColumns) {
                     $type = $normalizeType($item['type'] ?? $item['question_type'] ?? '') ?? 'single_choice';
-                    
-                    // Handle text field - try multiple column name variants
                     $text = trim((string) ($item['text'] ?? $item['question_text'] ?? $item['question'] ?? ''));
 
-                    // Handle options field - ensure it's properly formatted
-                    $optionsRaw = $item['options'] ?? $item['option'] ?? $item['choices'] ?? '';
-                    $optionsList = $normalizeOptions($optionsRaw);
+                    $optionsList = $extractOptionColumns($item);
+                    if (empty($optionsList)) {
+                        $optionsRaw = $item['options'] ?? $item['option'] ?? $item['choices'] ?? '';
+                        $optionsList = $normalizeOptions($optionsRaw);
+                    }
 
-                    // Handle correct_options field - try multiple variants
                     $correctOptionsRaw = $item['correct_options'] ?? $item['correct_option'] ?? $item['answer'] ?? $item['correct_answer'] ?? '';
                     $correctOptionsList = $normalizeCorrectOptions($correctOptionsRaw);
 
@@ -1206,9 +1137,95 @@ Route::middleware(['web'])->group(function () {
                     ];
                 };
 
+                $parseXlsx = function ($filePath) {
+                    $zip = new \ZipArchive();
+                    if ($zip->open($filePath) !== true) {
+                        return [];
+                    }
+
+                    $sharedStrings = [];
+                    $sharedStringsXml = $zip->getFromName('xl/sharedStrings.xml');
+                    if ($sharedStringsXml !== false) {
+                        $xml = @simplexml_load_string($sharedStringsXml);
+                        if ($xml) {
+                            foreach ($xml->si as $si) {
+                                if (isset($si->t)) {
+                                    $sharedStrings[] = (string)$si->t;
+                                } else {
+                                    $text = '';
+                                    if (isset($si->r)) {
+                                        foreach ($si->r as $r) {
+                                            $text .= (string)$r->t;
+                                        }
+                                    }
+                                    $sharedStrings[] = $text;
+                                }
+                            }
+                        }
+                    }
+
+                    $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+                    if ($sheetXml === false) {
+                        $zip->close();
+                        return [];
+                    }
+
+                    $xml = @simplexml_load_string($sheetXml);
+                    $zip->close();
+                    if (!$xml) {
+                        return [];
+                    }
+
+                    $rows = [];
+                    $colLetterToIndex = function ($col) {
+                        $len = strlen($col);
+                        $idx = 0;
+                        for ($i = 0; $i < $len; $i++) {
+                            $idx = $idx * 26 + (ord($col[$i]) - 64);
+                        }
+                        return $idx - 1;
+                    };
+
+                    foreach ($xml->sheetData->row as $rowXml) {
+                        $rowIdx = (int)$rowXml['r'] - 1;
+                        $rowData = [];
+                        $maxColIdx = -1;
+                        foreach ($rowXml->c as $cellXml) {
+                            $rAttr = (string)$cellXml['r'];
+                            if (preg_match('/^([A-Z]+)([0-9]+)$/', $rAttr, $matches)) {
+                                $colLetter = $matches[1];
+                                $colIdx = $colLetterToIndex($colLetter);
+                                $maxColIdx = max($maxColIdx, $colIdx);
+
+                                $val = (string)$cellXml->v;
+                                $t = (string)$cellXml['t'];
+                                if ($t === 's') {
+                                    $rowData[$colIdx] = $sharedStrings[(int)$val] ?? '';
+                                } else {
+                                    $rowData[$colIdx] = $val;
+                                }
+                            }
+                        }
+
+                        for ($i = 0; $i <= $maxColIdx; $i++) {
+                            if (!isset($rowData[$i])) {
+                                $rowData[$i] = '';
+                            }
+                        }
+                        ksort($rowData);
+                        $rows[$rowIdx] = $rowData;
+                    }
+
+                    ksort($rows);
+                    return array_values($rows);
+                };
+
                 if ($request->hasFile('question_file')) {
                     $file = $request->file('question_file');
-                    $extension = strtolower($file->extension());
+                    $clientExtension = strtolower($file->getClientOriginalExtension());
+                    $extension = in_array($clientExtension, ['csv', 'txt', 'json', 'docx', 'xlsx', 'xls'], true) 
+                        ? $clientExtension 
+                        : strtolower($file->extension());
                     $content = file_get_contents($file->getRealPath());
                     $filePath = $file->getRealPath();
                 } else {
@@ -1227,21 +1244,34 @@ Route::middleware(['web'])->group(function () {
                             $extension = 'json';
                         } elseif (str_contains($contentType, 'officedocument.wordprocessingml.document') || str_contains($contentType, 'zip')) {
                             $extension = 'docx';
+                        } elseif (str_contains($contentType, 'officedocument.spreadsheetml.sheet')) {
+                            $extension = 'xlsx';
                         } elseif (str_contains($contentType, 'csv') || str_contains($contentType, 'text/plain')) {
                             $extension = 'csv';
                         }
                     }
 
-                    if ($extension === 'docx') {
-                        $tempDocxPath = tempnam(sys_get_temp_dir(), 'docx');
-                        file_put_contents($tempDocxPath, $content);
-                        $filePath = $tempDocxPath;
+                    if ($extension === 'docx' || $extension === 'xlsx') {
+                        $tempFilePath = tempnam(sys_get_temp_dir(), $extension);
+                        file_put_contents($tempFilePath, $content);
+                        $filePath = $tempFilePath;
                     }
                 }
 
-                if (! in_array($extension, ['csv', 'txt', 'json', 'docx'], true)) {
+                if (! in_array($extension, ['csv', 'txt', 'json', 'docx', 'xlsx', 'xls'], true)) {
+                    if ($tempFilePath) {
+                        @unlink($tempFilePath);
+                    }
                     return redirect()->route('examiner.questions.import')
-                        ->withErrors(['question_file_url' => 'Unsupported file format. Only CSV, JSON, and DOCX are supported.']);
+                        ->withErrors(['question_file_url' => 'Unsupported file format. Only CSV, JSON, DOCX, and XLSX are supported.']);
+                }
+
+                if ($extension === 'xls') {
+                    if ($tempFilePath) {
+                        @unlink($tempFilePath);
+                    }
+                    return redirect()->route('examiner.questions.import')
+                        ->withErrors([$request->hasFile('question_file') ? 'question_file' : 'question_file_url' => 'Legacy Excel format (.xls) is not supported. Please save your file as .xlsx and upload it again.']);
                 }
 
                 if ($extension === 'docx') {
@@ -1261,6 +1291,31 @@ Route::middleware(['web'])->group(function () {
 
                 if ($extension === 'json') {
                     $questions = json_decode($content, true) ?: [];
+                } elseif ($extension === 'xlsx') {
+                    $rows = $parseXlsx($filePath);
+                    if (!empty($rows)) {
+                        $headers = array_shift($rows);
+                        if (is_array($headers)) {
+                            $headers = array_map(function ($header) {
+                                $header = preg_replace('/^[\xEF\xBB\xBF\xFF\xFE]/', '', $header);
+                                return trim(strtolower((string) $header));
+                            }, $headers);
+                        }
+
+                        foreach ($rows as $row) {
+                            if (empty($row) || (count($row) === 1 && $row[0] === '')) {
+                                continue;
+                            }
+                            if (count($row) !== count($headers)) {
+                                if (count($row) < count($headers)) {
+                                    $row = array_pad($row, count($headers), '');
+                                } else {
+                                    $row = array_slice($row, 0, count($headers));
+                                }
+                            }
+                            $questions[] = array_combine($headers, $row);
+                        }
+                    }
                 } elseif ($extension === 'docx') {
                     $lines = preg_split('/\r\n|\r|\n/', trim($content));
                     $current = [];
@@ -1342,12 +1397,22 @@ Route::middleware(['web'])->group(function () {
                     $rows = array_map('str_getcsv', preg_split('/\r\n|\r|\n/', trim($content)));
                     $headers = array_shift($rows);
                     if (is_array($headers)) {
-                        $headers = array_map(fn ($header) => trim(strtolower((string) $header)), $headers);
+                        $headers = array_map(function ($header) {
+                            $header = preg_replace('/^[\xEF\xBB\xBF\xFF\xFE]/', '', $header);
+                            return trim(strtolower((string) $header));
+                        }, $headers);
                     }
 
                     foreach ($rows as $row) {
-                        if (count($row) !== count($headers)) {
+                        if (empty($row) || (count($row) === 1 && $row[0] === null)) {
                             continue;
+                        }
+                        if (count($row) !== count($headers)) {
+                            if (count($row) < count($headers)) {
+                                $row = array_pad($row, count($headers), '');
+                            } else {
+                                $row = array_slice($row, 0, count($headers));
+                            }
                         }
                         $questions[] = array_combine($headers, $row);
                     }
@@ -1355,9 +1420,12 @@ Route::middleware(['web'])->group(function () {
 
                 $questions = array_map($normalizeImportedQuestion, $questions);
 
-                // Ensure original import order is preserved and exposed to the frontend
                 foreach ($questions as $i => $q) {
                     $questions[$i]['import_order'] = $i + 1;
+                }
+
+                if ($tempFilePath) {
+                    @unlink($tempFilePath);
                 }
 
                 if (empty($questions)) {
@@ -1365,9 +1433,7 @@ Route::middleware(['web'])->group(function () {
                         ->withErrors([$request->hasFile('question_file') ? 'question_file' : 'question_file_url' => 'No questions were detected in the provided file. Please verify the format and try again.']);
                 }
 
-                if ($tempDocxPath) {
-                    @unlink($tempDocxPath);
-                }
+
 
                 $user->load('role');
                 $userData = [

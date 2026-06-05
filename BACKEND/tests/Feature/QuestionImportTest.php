@@ -1,0 +1,174 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+use App\Models\User;
+use App\Models\Role;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Inertia\Testing\AssertableInertia as Assert;
+
+class QuestionImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected $examiner;
+
+    public function setUp(): void
+    {
+        parent::setUp();
+
+        $examinerRole = Role::create(['name' => 'Examiner', 'slug' => 'examiner']);
+
+        $user = new User([
+            'username' => 'examiner_test',
+            'email' => 'examiner_test@example.com',
+            'password' => bcrypt('password123'),
+            'first_name' => 'Jane',
+            'last_name' => 'Examiner',
+            'role_id' => $examinerRole->id,
+            'is_active' => true,
+        ]);
+        $user->name = 'Jane Examiner';
+        $user->save();
+        $this->examiner = $user;
+    }
+
+    public function test_examiner_can_import_csv_with_pipe_separated_options()
+    {
+        $csvContent = "type,text,options,correct_options,points\n" .
+            "single_choice,\"What is PHP?\",\"A database|A programming language|A server\",\"A programming language\",1\n" .
+            "multiple_choice,\"Primary colors?\",\"Red|Blue|Green|Yellow\",\"Red,Blue\",2\n";
+
+        $file = UploadedFile::fake()->createWithContent('questions.csv', $csvContent);
+
+        $response = $this->actingAs($this->examiner)
+            ->post('/examiner/questions/import', [
+                'question_file' => $file,
+            ]);
+
+        $response->assertStatus(200);
+
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Examiner/CreateQuestionnaire')
+            ->has('importedQuestions', 2)
+            ->where('importedQuestions.0.text', 'What is PHP?')
+            ->where('importedQuestions.0.options.0', 'A database')
+            ->where('importedQuestions.0.options.1', 'A programming language')
+            ->where('importedQuestions.0.correct_options.0', 'A programming language')
+            ->where('importedQuestions.1.text', 'Primary colors?')
+            ->where('importedQuestions.1.options.0', 'Red')
+            ->where('importedQuestions.1.options.1', 'Blue')
+            ->where('importedQuestions.1.correct_options.0', 'Red')
+            ->where('importedQuestions.1.correct_options.1', 'Blue')
+        );
+    }
+
+    public function test_examiner_can_import_csv_with_individual_option_columns()
+    {
+        $csvContent = "type,text,option 1,option 2,option 3,correct_options,points\n" .
+            "single_choice,\"What is 2+2?\",\"3\",\"4\",\"5\",2,1\n";
+
+        $file = UploadedFile::fake()->createWithContent('questions.csv', $csvContent);
+
+        $response = $this->actingAs($this->examiner)
+            ->post('/examiner/questions/import', [
+                'question_file' => $file,
+            ]);
+
+        $response->assertStatus(200);
+
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Examiner/CreateQuestionnaire')
+            ->has('importedQuestions', 1)
+            ->where('importedQuestions.0.text', 'What is 2+2?')
+            ->has('importedQuestions.0.options', 3)
+            ->where('importedQuestions.0.options.0', '3')
+            ->where('importedQuestions.0.options.1', '4')
+            ->where('importedQuestions.0.correct_options.0', '2')
+        );
+    }
+
+    public function test_examiner_can_store_questionnaire()
+    {
+        $response = $this->actingAs($this->examiner)
+            ->post('/examiner/questionnaires', [
+                'title' => 'Test Questionnaire',
+                'description' => 'Test Description',
+                'instructions' => 'Test Instructions',
+                'time_limit_minutes' => 30,
+                'status' => 'draft',
+                'passing_score' => 50,
+                'questions' => [
+                    [
+                        'type' => 'single_choice',
+                        'text' => 'Test Question 1',
+                        'points' => 2,
+                        'options' => [
+                            ['text' => 'Option A', 'is_correct' => true],
+                            ['text' => 'Option B', 'is_correct' => false],
+                        ]
+                    ]
+                ]
+            ]);
+
+        $response->assertRedirect('/examiner/questionnaires');
+    }
+
+    public function test_examiner_can_access_edit_page()
+    {
+        $questionnaire = \App\Models\Questionnaire::create([
+            'title' => 'Test Questionnaire',
+            'description' => 'Test Description',
+            'instructions' => 'Test Instructions',
+            'time_limit_minutes' => 30,
+            'status' => 'draft',
+            'passing_score' => 50,
+            'created_by' => $this->examiner->id,
+        ]);
+
+        $response = $this->actingAs($this->examiner)
+            ->get("/examiner/questionnaires/{$questionnaire->id}/edit");
+
+        $response->assertStatus(200);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Examiner/EditQuestionnaire')
+            ->where('questionnaire.id', $questionnaire->id)
+        );
+    }
+
+    public function test_examiner_can_update_questionnaire()
+    {
+        $questionnaire = \App\Models\Questionnaire::create([
+            'title' => 'Test Questionnaire',
+            'description' => 'Test Description',
+            'instructions' => 'Test Instructions',
+            'time_limit_minutes' => 30,
+            'status' => 'draft',
+            'passing_score' => 50,
+            'created_by' => $this->examiner->id,
+        ]);
+
+        $response = $this->actingAs($this->examiner)
+            ->put("/examiner/questionnaires/{$questionnaire->id}", [
+                'title' => 'Updated Title',
+                'description' => 'Updated Description',
+                'instructions' => 'Updated Instructions',
+                'time_limit_minutes' => 45,
+                'status' => 'published',
+                'passing_score' => 60,
+                'available_from' => '2026-06-05 12:00:00',
+                'available_until' => '2026-06-06 12:00:00',
+            ]);
+
+        $response->assertRedirect('/examiner/questionnaires');
+
+        $this->assertDatabaseHas('questionnaires', [
+            'id' => $questionnaire->id,
+            'title' => 'Updated Title',
+            'status' => 'published',
+        ]);
+    }
+}
+

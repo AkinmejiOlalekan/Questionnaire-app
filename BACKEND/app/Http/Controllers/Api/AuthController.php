@@ -35,7 +35,7 @@ class AuthController extends Controller
             ], $request->boolean('remember'));
 
             if (!$attempt) {
-                if ($request->expectsJson()) {
+                if ($request->expectsJson() && !$request->hasHeader('X-Inertia')) {
                     return response()->json([
                         'error' => 'Invalid credentials',
                         'message' => 'The provided credentials do not match our records.'
@@ -70,7 +70,7 @@ class AuthController extends Controller
             return redirect($this->getRedirectUrl($user));
 
         } catch (ValidationException $e) {
-            if ($request->expectsJson()) {
+            if ($request->expectsJson() && !$request->hasHeader('X-Inertia')) {
                 return response()->json([
                     'error' => 'Validation failed',
                     'errors' => $e->errors()
@@ -78,7 +78,7 @@ class AuthController extends Controller
             }
             return back()->withErrors($e->errors())->withInput();
         } catch (\Exception $e) {
-            if ($request->expectsJson()) {
+            if ($request->expectsJson() && !$request->hasHeader('X-Inertia')) {
                 return response()->json([
                     'error' => 'Login failed',
                     'message' => 'Please try again.'

@@ -20,7 +20,7 @@ class QuestionnairePolicy
     public function update(User $user, Questionnaire $questionnaire)
     {
         return $user->isAdministrator() || 
-               ($user->isExaminer() && $questionnaire->created_by === $user->id);
+               ($user->isExaminer() && (int)$questionnaire->created_by === (int)$user->id);
     }
 
     public function delete(User $user, Questionnaire $questionnaire)
@@ -30,6 +30,6 @@ class QuestionnairePolicy
 
     public function publish(User $user, Questionnaire $questionnaire)
     {
-        return $user->isExaminer() && $questionnaire->created_by === $user->id;
+        return $user->isExaminer() && (int)$questionnaire->created_by === (int)$user->id;
     }
 }

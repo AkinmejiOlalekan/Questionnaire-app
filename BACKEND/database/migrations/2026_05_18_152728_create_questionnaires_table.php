@@ -19,8 +19,8 @@ return new class extends Migration
             $table->foreignId('created_by')->constrained('users');
             $table->enum('status', ['draft', 'published', 'archived'])->default('draft');
             $table->integer('time_limit_minutes');
-            $table->timestamp('available_from');
-            $table->timestamp('available_until');
+            $table->timestamp('available_from')->nullable();
+            $table->timestamp('available_until')->nullable();
             $table->enum('question_display_mode', ['all_at_once', 'paginated', 'randomized'])->default('paginated');
             $table->integer('questions_per_page')->nullable()->default(1);
             $table->boolean('shuffle_questions')->default(false);

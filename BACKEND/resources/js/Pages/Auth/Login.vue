@@ -4,11 +4,6 @@
       <h2 class="text-3xl font-bold text-center mb-2">Welcome Back</h2>
       <p class="text-center text-gray-500 mb-8">Sign in to continue</p>
       
-      <!-- Display general error message -->
-      <div v-if="form.errors.login" class="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded-lg">
-        {{ form.errors.login }}
-      </div>
-      
       <!-- Display success message if any -->
       <div v-if="$page.props.flash?.success" class="mb-4 p-3 bg-green-100 border border-green-400 text-green-700 rounded-lg">
         {{ $page.props.flash.success }}
@@ -20,13 +15,10 @@
             type="text" 
             v-model="form.login"
             placeholder="Username or Email"
-            class="w-full border rounded-xl px-4 py-3"
-            :class="{ 'border-red-500': form.errors.login }"
+            class="w-full border rounded-xl px-4 py-3 transition-colors duration-200"
+            :class="{ 'border-red-500 focus:border-red-500 focus:ring-red-200': form.errors.login, 'border-gray-300 focus:border-indigo-500': !form.errors.login }"
             required
           />
-          <div v-if="form.errors.login" class="text-red-500 text-sm mt-1">
-            {{ form.errors.login }}
-          </div>
         </div>
 
         <div class="relative">
@@ -34,17 +26,20 @@
             :type="showPassword ? 'text' : 'password'" 
             v-model="form.password"
             placeholder="Password"
-            class="w-full border rounded-xl px-4 py-3 pr-12"
-            :class="{ 'border-red-500': form.errors.password }"
+            class="w-full border rounded-xl px-4 py-3 pr-12 transition-colors duration-200"
+            :class="{ 'border-red-500 focus:border-red-500 focus:ring-red-200': form.errors.login || form.errors.password, 'border-gray-300 focus:border-indigo-500': !form.errors.login && !form.errors.password }"
             required
           />
-          <button type="button" @click="showPassword = !showPassword" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-600">
+          <button type="button" @click="showPassword = !showPassword" class="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-600 hover:text-slate-800 transition">
             <span v-if="showPassword">Hide</span>
             <span v-else>Show</span>
           </button>
-          <div v-if="form.errors.password" class="text-red-500 text-sm mt-1">
-            {{ form.errors.password }}
-          </div>
+        </div>
+        <div v-if="form.errors.login" class="text-red-500 text-sm mt-1">
+          {{ form.errors.login }}
+        </div>
+        <div v-if="form.errors.password" class="text-red-500 text-sm mt-1">
+          {{ form.errors.password }}
         </div>
 
         <div class="flex items-center justify-between">

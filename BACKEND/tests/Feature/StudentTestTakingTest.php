@@ -47,6 +47,7 @@ class StudentTestTakingTest extends TestCase
         $this->questionnaire->assignments()->create([
             'user_id' => $this->student->id,
             'assigned_by' => User::factory()->create()->id,
+            'assigned_at' => now(),
         ]);
     }
 

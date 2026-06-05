@@ -1,97 +1,111 @@
 <template>
-  <div class="min-h-screen bg-gray-100">
-    <nav class="bg-white shadow-lg">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="flex justify-between h-16 items-center">
-          <div class="flex items-center gap-10">
-            <h1 class="text-xl font-bold text-gray-800">Examiner Panel</h1>
-            <div class="hidden md:flex items-center space-x-3">
-              <Link :href="route('examiner.dashboard')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Dashboard</Link>
-              <Link :href="route('examiner.questionnaires')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Questionnaires</Link>
-              <Link :href="route('examiner.questions')" class="px-3 py-2 rounded-md text-sm font-medium bg-green-100 text-green-700">Question Bank</Link>
-              <Link :href="route('examiner.grading')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Grading Queue</Link>
-              <Link :href="route('examiner.reports')" class="px-3 py-2 rounded-md text-sm font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-50">Reports</Link>
-            </div>
-          </div>
-          <div class="flex items-center gap-4">
-            <div class="text-right">
-              <p class="text-sm font-medium text-gray-900">{{ user.first_name }} {{ user.last_name }}</p>
-              <p class="text-xs text-gray-500">Examiner</p>
-            </div>
-            <button @click="logout" class="px-4 py-2 rounded-md bg-red-600 text-white text-sm font-semibold hover:bg-red-700">Logout</button>
-          </div>
-        </div>
+  <ExaminerLayout :user="user">
+    <!-- Header Hero block -->
+    <div class="relative overflow-hidden rounded-3xl bg-slate-950 p-8 text-white shadow-lg shadow-slate-950/15 mb-8 border border-slate-900">
+      <!-- Glow spot -->
+      <div class="absolute right-0 top-0 -translate-x-6 -translate-y-6 w-96 h-96 rounded-full bg-blue-600/20 blur-3xl pointer-events-none"></div>
+      
+      <div class="relative max-w-xl">
+        <h2 class="text-2xl md:text-3xl font-extrabold tracking-tight font-display mb-2">Import Questions</h2>
+        <p class="text-slate-400 text-xs md:text-sm font-medium leading-relaxed">
+          Upload bulk questions from CSV, Excel, DOCX, or JSON formats, and preview/edit them immediately.
+        </p>
       </div>
-    </nav>
+    </div>
 
-    <main class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 mb-8">
-        <h2 class="text-2xl font-semibold text-slate-900">Import questions</h2>
-        <p class="mt-2 text-slate-600">Upload questions from a supported file format and review them in the questionnaire builder before publishing.</p>
-      </div>
-
-      <form @submit.prevent="submitForm" enctype="multipart/form-data" class="rounded-3xl border border-slate-200 bg-white shadow-sm p-8 space-y-6">
+    <!-- Main Import Form -->
+    <form @submit.prevent="submitForm" enctype="multipart/form-data" class="space-y-8">
+      <!-- Source Configuration -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
         <div>
-          <p class="text-sm font-medium text-slate-700">Source</p>
-          <div class="mt-3 flex gap-4">
-            <label class="inline-flex items-center gap-2 text-slate-700">
-              <input type="radio" value="local" v-model="importSource" @change="handleSourceChange('local')" class="form-radio text-indigo-600" />
-              Local upload
-            </label>
-            <label class="inline-flex items-center gap-2 text-slate-700">
-              <input type="radio" value="cloud" v-model="importSource" @change="handleSourceChange('cloud')" class="form-radio text-indigo-600" />
-              Cloud file URL
-            </label>
-          </div>
+          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Import Source</h3>
+          <p class="text-slate-500 text-xs font-semibold">Choose where your questions file is located.</p>
         </div>
 
-        <div v-if="importSource === 'local'">
-          <label class="block text-sm font-medium text-slate-700">Upload a file</label>
-          <div class="mt-2 flex items-center gap-4">
-            <label for="question-file" class="inline-flex items-center rounded-2xl bg-white border border-slate-300 px-4 py-3 text-sm font-medium text-slate-700 shadow-sm cursor-pointer hover:border-slate-400">
+        <!-- Source Selector Option Cards -->
+        <div class="grid gap-4 sm:grid-cols-2">
+          <label class="flex items-center p-4 border rounded-2xl cursor-pointer hover:bg-slate-50/50 transition-all duration-150"
+                 :class="importSource === 'local' ? 'border-blue-600 bg-blue-50/30 ring-1 ring-blue-500/10' : 'border-slate-200/80 bg-white'">
+            <input type="radio" value="local" v-model="importSource" @change="handleSourceChange('local')" class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-slate-300" />
+            <span class="ml-3 text-xs font-bold uppercase tracking-wider text-slate-800 font-display">Local Upload</span>
+          </label>
+
+          <label class="flex items-center p-4 border rounded-2xl cursor-pointer hover:bg-slate-50/50 transition-all duration-150"
+                 :class="importSource === 'cloud' ? 'border-blue-600 bg-blue-50/30 ring-1 ring-blue-500/10' : 'border-slate-200/80 bg-white'">
+            <input type="radio" value="cloud" v-model="importSource" @change="handleSourceChange('cloud')" class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-slate-300" />
+            <span class="ml-3 text-xs font-bold uppercase tracking-wider text-slate-800 font-display">Cloud File URL</span>
+          </label>
+        </div>
+
+        <!-- Local upload controls -->
+        <div v-if="importSource === 'local'" class="pt-4 border-t border-slate-100">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Select Questions File</label>
+          <div class="mt-3 flex flex-col sm:flex-row sm:items-center gap-4">
+            <label for="question-file" class="inline-flex items-center justify-center rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-5 py-3 text-xs shadow-sm shadow-blue-500/10 cursor-pointer transition uppercase tracking-wider">
               Choose File
             </label>
-            <span class="text-sm text-slate-500">{{ selectedFileName || 'No file selected' }}</span>
+            <span class="text-xs font-bold text-slate-500 font-display">{{ selectedFileName || 'No file selected' }}</span>
           </div>
-          <input id="question-file" type="file" accept=".csv,.txt,.json,.docx" @change="handleFileChange" class="hidden" />
-          <p v-if="form.errors.question_file" class="mt-1 text-sm text-rose-600">{{ form.errors.question_file }}</p>
+          <input id="question-file" type="file" accept=".csv,.txt,.json,.docx,.xlsx,.xls" @change="handleFileChange" class="hidden" />
+          <p v-if="form.errors.question_file" class="mt-2 text-xs font-bold text-rose-600 font-display">{{ form.errors.question_file }}</p>
         </div>
 
-        <div v-if="importSource === 'cloud'">
-          <label class="block text-sm font-medium text-slate-700">Cloud file URL</label>
-          <input type="url" v-model="form.question_file_url" placeholder="https://example.com/questions.csv" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-slate-900 focus:border-indigo-500 focus:outline-none" />
-          <p v-if="form.errors.question_file_url" class="mt-1 text-sm text-rose-600">{{ form.errors.question_file_url }}</p>
-          <p class="mt-2 text-sm text-slate-600">Paste a publicly accessible URL to your supported CSV, JSON, or DOCX file.</p>
+        <!-- Cloud file controls -->
+        <div v-if="importSource === 'cloud'" class="pt-4 border-t border-slate-100 space-y-3">
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Public File Link URL</label>
+          <input type="url" v-model="form.question_file_url" placeholder="https://example.com/questions.csv" class="block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+          <p v-if="form.errors.question_file_url" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.question_file_url }}</p>
+          <p class="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Paste a publicly accessible URL to a CSV, JSON, DOCX, or Excel file.</p>
+        </div>
+      </div>
+
+      <!-- Supported Formats block -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
+        <div>
+          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Supported File Formats</h3>
+          <p class="text-slate-500 text-xs font-semibold font-display">Ensure your import files align with these layouts.</p>
         </div>
 
-        <div class="rounded-3xl border border-slate-200 bg-slate-50 p-6">
-          <p class="text-sm font-semibold text-slate-900">Supported formats</p>
-          <ul class="mt-3 space-y-2 text-sm text-slate-600">
-            <li>• CSV — header row plus fields like <code>type</code>, <code>text</code>, <code>points</code>, <code>options</code>, <code>correct_options</code></li>
-            <li>• JSON — an array of question objects with the same field names</li>
-            <li>• DOCX — plain text question blocks separated by blank lines</li>
-          </ul>
-          <p class="mt-3 text-sm text-slate-500">For DOCX, use a simple structure such as:</p>
-          <pre class="mt-2 rounded-2xl bg-white p-4 text-xs text-slate-600"><code>single_choice
+        <div class="grid gap-6 md:grid-cols-2">
+          <div class="bg-blue-50/20 border border-blue-100/10 rounded-2xl p-5 space-y-3">
+            <h4 class="text-xs font-bold text-slate-800 font-display uppercase tracking-wider border-b border-slate-200/40 pb-2">Sheet / Table layouts (CSV, XLSX)</h4>
+            <p class="text-xs text-slate-500 font-medium leading-relaxed">
+              Include a header row. Recognized columns: <code>type</code>, <code>text</code>, <code>points</code>, <code>options</code> (pipe-separated values), and <code>correct_options</code>.
+            </p>
+          </div>
+
+          <div class="bg-blue-50/20 border border-blue-100/10 rounded-2xl p-5 space-y-3">
+            <h4 class="text-xs font-bold text-slate-800 font-display uppercase tracking-wider border-b border-slate-200/40 pb-2">Structured document layouts (DOCX)</h4>
+            <p class="text-xs text-slate-500 font-medium leading-relaxed">
+              Separate question blocks by blank lines. Write the type on line 1, text on line 2, options on line 3 (separated by |), correct option on line 4, and point values on line 5.
+            </p>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-5">
+          <p class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 font-display">DOCX Block Example</p>
+          <pre class="bg-white border border-slate-200/80 rounded-xl p-4 text-[11px] text-slate-600 overflow-x-auto"><code>single_choice
 Question text
 Option A|Option B|Option C
-1
+Option A
 1</code></pre>
         </div>
+      </div>
 
-        <div class="flex justify-end">
-          <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-green-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-green-700 disabled:opacity-50" :disabled="form.processing || (importSource === 'local' ? !selectedFile : !form.question_file_url)">
-            {{ form.processing ? 'Importing...' : 'Import questions' }}
-          </button>
-        </div>
-      </form>
-    </main>
-  </div>
+      <!-- Action Button Footer -->
+      <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm flex justify-end">
+        <button type="submit" class="w-full sm:w-auto inline-flex items-center justify-center rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-3.5 text-xs shadow-sm shadow-blue-500/10 transition disabled:opacity-50 tracking-wider uppercase" :disabled="form.processing || (importSource === 'local' ? !selectedFile : !form.question_file_url)">
+          {{ form.processing ? 'Importing...' : 'Import Questions Pool' }}
+        </button>
+      </div>
+    </form>
+  </ExaminerLayout>
 </template>
 
 <script setup>
 import { ref } from 'vue'
-import { Link, useForm, router } from '@inertiajs/vue3'
+import { useForm } from '@inertiajs/vue3'
+import ExaminerLayout from '@/Components/ExaminerLayout.vue'
 
 const props = defineProps({
   user: Object,
@@ -137,12 +151,6 @@ const handleFileChange = (event) => {
 const submitForm = () => {
   form.post(route('examiner.questions.import.store'), {
     preserveScroll: true,
-  })
-}
-
-const logout = () => {
-  router.post('/logout', {}, {
-    onSuccess: () => router.visit('/'),
   })
 }
 </script>
