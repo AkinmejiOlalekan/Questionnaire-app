@@ -100,13 +100,17 @@ class AuthController extends Controller
                 'last_name' => ['required', 'string', 'max:255', 'regex:/^[a-zA-Z\s]+$/'],
                 'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
                 'password' => ['required', 'string', 'min:8', 'confirmed'],
-                'role_id' => ['sometimes', 'integer', 'exists:roles,id'],
+                'role_id' => ['required', 'integer', 'in:2,3'],
+                'organization_name' => ['required', 'string', 'max:255'],
             ], [
                 'email.unique' => 'This email is already registered.',
                 'first_name.regex' => 'First name must contain only letters and spaces.',
                 'last_name.regex' => 'Last name must contain only letters and spaces.',
                 'password.min' => 'Password must be at least 8 characters long.',
                 'password.confirmed' => 'Password confirmation does not match.',
+                'role_id.required' => 'Please select a role.',
+                'role_id.in' => 'Selected role is invalid.',
+                'organization_name.required' => 'Organization name is required.',
             ]);
 
             // Generate clean username from first name
@@ -127,9 +131,12 @@ class AuthController extends Controller
             DB::beginTransaction();
 
             try {
-                // Get the student role ID (default)
-                $studentRole = Role::where('slug', 'student')->first();
-                $roleId = $validated['role_id'] ?? ($studentRole->id ?? 1);
+                $orgName = trim($validated['organization_name']);
+                $slug = \Illuminate\Support\Str::slug($orgName);
+                $organization = \App\Models\Organization::firstOrCreate(
+                    ['slug' => $slug],
+                    ['name' => $orgName]
+                );
 
                 // Create new user
                 $user = User::create([
@@ -138,7 +145,8 @@ class AuthController extends Controller
                     'last_name' => $validated['last_name'],
                     'email' => $validated['email'],
                     'password' => Hash::make($validated['password']),
-                    'role_id' => $roleId,
+                    'role_id' => $validated['role_id'],
+                    'organization_id' => $organization->id,
                     'is_active' => true,
                 ]);
 

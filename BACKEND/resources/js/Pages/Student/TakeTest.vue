@@ -1,5 +1,28 @@
 <template>
   <div class="min-h-screen bg-slate-50 relative pb-28 font-sans antialiased text-slate-800">
+    <!-- Camera Activation Overlay -->
+    <div v-if="!cameraActive" class="fixed inset-0 bg-slate-950 z-50 flex items-center justify-center p-6 text-center">
+      <div class="max-w-md w-full bg-white rounded-3xl p-8 shadow-2xl border border-slate-200 flex flex-col items-center">
+        <div class="h-16 w-16 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center mb-6">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <h2 class="text-xl font-bold text-slate-900 mb-2">Camera Access Required</h2>
+        <p class="text-slate-500 text-sm mb-6 leading-relaxed font-medium">
+          To ensure assessment integrity, this questionnaire requires active camera monitoring. You must enable your camera and grant permission to start the test.
+        </p>
+        <div class="flex flex-col sm:flex-row gap-3 w-full justify-center">
+          <button @click="exitAssessment" class="rounded-xl border border-slate-200 px-6 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50 transition uppercase tracking-wider">
+            Exit Assessment
+          </button>
+          <button @click="startCamera" class="rounded-xl bg-blue-600 hover:bg-blue-700 px-8 py-3 text-xs font-bold text-white shadow-md shadow-blue-500/10 transition uppercase tracking-wider">
+            Enable Camera & Start
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Premium Biro Blue Sticky Header -->
     <header class="sticky top-0 bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-900 text-white border-b border-blue-600/30 z-30 shadow-md">
       <div class="max-w-7xl mx-auto px-6 py-3.5 flex justify-between items-center gap-4">
@@ -8,7 +31,7 @@
           <h1 class="text-sm font-bold text-white font-display leading-tight truncate max-w-[200px] sm:max-w-md" :title="questionnaireTitle">{{ questionnaireTitle }}</h1>
         </div>
         <div class="flex items-center space-x-3 flex-shrink-0">
-          <Timer :seconds="timeLimitSeconds" @timeout="handleTimeout" />
+          <Timer v-if="cameraActive" :seconds="timeLimitSeconds" @timeout="handleTimeout" />
           <button @click="saveProgress" class="rounded-xl border border-white/20 bg-white/10 text-white font-bold px-4 py-2.5 text-xs hover:bg-white/20 transition duration-150 uppercase tracking-wider">
             Save
           </button>
@@ -271,6 +294,10 @@ const confirmSubmit = () => {
       submitting.value = false
     }
   })
+}
+
+const exitAssessment = () => {
+  autoSubmitTest()
 }
 
 // Function to start camera

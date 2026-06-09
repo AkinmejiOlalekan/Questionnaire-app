@@ -31,7 +31,9 @@ Route::middleware(['web'])->group(function () {
 
     // Register page
     Route::get('/register', function () {
-        return Inertia::render('Auth/Register');
+        return Inertia::render('Auth/Register', [
+            'organizations' => \App\Models\Organization::orderBy('name')->get(['id', 'name'])
+        ]);
     })->name('register');
 
     Route::post('/register', [AuthController::class, 'register'])->name('register.post');
@@ -129,9 +131,6 @@ Route::middleware(['web'])->group(function () {
             // Student Dashboard Data
             $questionnaires = \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
                     $query->where('user_id', $user->id)
-                          ->when($user->organization_id, function ($query) use ($user) {
-                              $query->where('organization_id', $user->organization_id);
-                          })
                           ->where(function ($q) {
                               $q->whereNull('due_date')
                                 ->orWhere('due_date', '>', now());
@@ -317,7 +316,7 @@ Route::middleware(['web'])->group(function () {
         });
 
         // Student Routes
-        Route::prefix('student')->name('student.')->group(function () {
+        Route::prefix('student')->name('student.')->middleware(['role:student'])->group(function () {
             Route::get('/dashboard', function () {
                 $user = auth()->user();
                 $user->load('role');
@@ -331,12 +330,9 @@ Route::middleware(['web'])->group(function () {
                     'is_active' => $user->is_active,
                 ];
                 
-                // Fetch questionnaires assigned to the student within their organization
+                // Fetch questionnaires assigned to the student
                 $questionnaires = \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
                         $query->where('user_id', $user->id)
-                              ->when($user->organization_id, function ($query) use ($user) {
-                                  $query->where('organization_id', $user->organization_id);
-                              })
                               ->where(function ($q) {
                                   $q->whereNull('due_date')
                                     ->orWhere('due_date', '>', now());
@@ -530,12 +526,9 @@ Route::middleware(['web'])->group(function () {
                     'is_active' => $user->is_active,
                 ];
                 
-                // Fetch questionnaires assigned to the student within their organization
+                // Fetch questionnaires assigned to the student
                 $questionnaires = \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
                         $query->where('user_id', $user->id)
-                              ->when($user->organization_id, function ($query) use ($user) {
-                                  $query->where('organization_id', $user->organization_id);
-                              })
                               ->where(function ($q) {
                                   $q->whereNull('due_date')
                                     ->orWhere('due_date', '>', now());
@@ -679,15 +672,8 @@ Route::middleware(['web'])->group(function () {
                     return $fail('The selected questionnaire was not found.');
                 }
 
-                if ($user->organization_id && $questionnaire->organization_id !== $user->organization_id) {
-                    return $fail('You are not authorized to access this questionnaire.');
-                }
-
                 $assignment = \App\Models\QuestionnaireAssignment::where('user_id', $user->id)
                     ->where('questionnaire_id', $questionnaire->id)
-                    ->when($user->organization_id, function ($query) use ($user) {
-                        $query->where('organization_id', $user->organization_id);
-                    })
                     ->first();
 
                 if (!$assignment) {
@@ -1057,7 +1043,7 @@ Route::middleware(['web'])->group(function () {
         });
 
         // Examiner Routes
-        Route::prefix('examiner')->name('examiner.')->group(function () {
+        Route::prefix('examiner')->name('examiner.')->middleware(['role:examiner'])->group(function () {
             Route::get('/dashboard', function () {
                 $user = auth()->user();
                 $user->load('role');
@@ -2077,7 +2063,7 @@ Route::middleware(['web'])->group(function () {
         });
 
         // Administrator Routes
-        Route::prefix('admin')->name('admin.')->group(function () {
+        Route::prefix('admin')->name('admin.')->middleware(['role:administrator'])->group(function () {
             Route::get('/dashboard', function () {
                 $user = auth()->user();
                 $user->load('role');
@@ -2253,13 +2239,8 @@ Route::middleware(['web'])->group(function () {
                     ];
                 });
 
-                // Allow admins to assign questionnaires only within the same organization when scoped
-                $questionnaireQuery = Questionnaire::orderBy('title');
-                if ($user->organization_id) {
-                    $questionnaireQuery->where('organization_id', $user->organization_id);
-                }
-
-                $questionnaires = $questionnaireQuery->get()->map(function ($questionnaire) {
+                // Allow admins to assign questionnaires across organizations
+                $questionnaires = Questionnaire::orderBy('title')->get()->map(function ($questionnaire) {
                     return [
                         'id' => $questionnaire->id,
                         'title' => $questionnaire->title,
@@ -2286,8 +2267,7 @@ Route::middleware(['web'])->group(function () {
                         'assigner.last_name as assigner_last_name'
                     )
                     ->when($user->organization_id, function ($query) use ($user) {
-                        $query->where('student.organization_id', $user->organization_id)
-                              ->where('qa.organization_id', $user->organization_id);
+                        $query->where('student.organization_id', $user->organization_id);
                     })
                     ->orderBy('qa.assigned_at', 'desc')
                     ->get()
@@ -2315,10 +2295,6 @@ Route::middleware(['web'])->group(function () {
             Route::post('/assignments', function (Request $request) {
                 $assigner = auth()->user();
                 $questionnaire = Questionnaire::findOrFail($request->questionnaire_id);
-
-                if ($assigner->organization_id && $questionnaire->organization_id !== $assigner->organization_id) {
-                    return redirect()->route('admin.assignments')->withErrors(['message' => 'You can only assign questionnaires within your own organization.']);
-                }
 
                 $studentIds = [];
 
