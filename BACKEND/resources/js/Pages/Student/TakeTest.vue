@@ -5,7 +5,7 @@
       <div class="max-w-7xl mx-auto px-6 py-3.5 flex justify-between items-center gap-4">
         <div>
           <span class="text-[9px] font-bold text-blue-200 uppercase tracking-widest font-display">Active Assessment</span>
-          <h1 class="text-sm font-bold text-white font-display leading-tight truncate max-w-[200px] sm:max-w-md" :title="questionnaire.title">{{ questionnaire.title }}</h1>
+          <h1 class="text-sm font-bold text-white font-display leading-tight truncate max-w-[200px] sm:max-w-md" :title="questionnaireTitle">{{ questionnaireTitle }}</h1>
         </div>
         <div class="flex items-center space-x-3 flex-shrink-0">
           <Timer :seconds="timeLimitSeconds" @timeout="handleTimeout" />
@@ -136,14 +136,16 @@ import QuestionCard from '@/Components/QuestionCard.vue'
 const props = defineProps({
   attempt: Object,
   questionnaire: Object,
-  user: Object
+  user: Object,
+  time_remaining_seconds: Number
 })
 
 const questions = ref(props.questionnaire.questions || [])
 const responses = ref({})
 const currentQuestionIndex = ref(0)
 const showSubmitModal = ref(false)
-const timeLimitSeconds = ref(props.questionnaire.time_limit_minutes * 60)
+const timeLimitSeconds = ref(props.time_remaining_seconds ?? props.questionnaire.time_limit_minutes * 60)
+const questionnaireTitle = ref(props.questionnaire.title)
 const autoSaveTimer = ref(null)
 const saveStatus = ref('')
 const saveStatusTimer = ref(null)
@@ -198,6 +200,19 @@ const saveProgress = async () => {
     const data = await response.json()
     if (!response.ok) {
       throw new Error(data.error || data.message || 'Failed to save progress.')
+    }
+
+    if (data.questions) {
+      questions.value = data.questions
+      if (currentQuestionIndex.value >= questions.value.length) {
+        currentQuestionIndex.value = Math.max(0, questions.value.length - 1)
+      }
+    }
+    if (typeof data.time_remaining_seconds === 'number') {
+      timeLimitSeconds.value = data.time_remaining_seconds
+    }
+    if (data.title) {
+      questionnaireTitle.value = data.title
     }
 
     saveStatus.value = 'Progress saved successfully.'
@@ -362,8 +377,8 @@ onMounted(() => {
     currentQuestionIndex.value = props.attempt.current_question_index
   }
   
-  // Auto-save every 30 seconds
-  autoSaveTimer.value = setInterval(saveProgress, 30000)
+  // Auto-save & sync every 10 seconds
+  autoSaveTimer.value = setInterval(saveProgress, 10000)
   
   // Warn before leaving
   window.addEventListener('beforeunload', beforeUnload)

@@ -45,7 +45,8 @@
         <div>
           <div class="flex items-center justify-between gap-3 mb-4">
             <span class="text-xs font-bold text-slate-400 font-display uppercase tracking-wider">
-              Question #{{ question.id }}
+              <span v-if="question.is_imported_group">Imported Questionnaire</span>
+              <span v-else>Question #{{ question.id }}</span>
             </span>
             <div class="flex items-center gap-2">
               <span :class="question.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-100'" class="px-2 py-0.5 text-[8px] font-extrabold uppercase rounded-full border tracking-wide">
@@ -54,9 +55,15 @@
             </div>
           </div>
 
-          <h4 class="text-sm font-bold text-slate-900 leading-relaxed font-display mb-4">
+          <h4 class="text-sm font-bold text-slate-900 leading-relaxed font-display" :class="question.is_imported_group ? 'mb-2' : 'mb-4'">
             {{ question.text }}
           </h4>
+          <p v-if="question.is_imported_group" class="text-xs font-semibold text-slate-500 mt-1 mb-4 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-slate-450" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+            </svg>
+            Contains {{ question.question_count }} questions
+          </p>
         </div>
 
         <div class="flex items-center justify-between pt-4 border-t border-slate-100 mt-2 text-xs font-bold text-slate-500">

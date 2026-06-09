@@ -52,9 +52,7 @@
         <div>
           <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Time & Policy Controls</h3>
           <p class="text-slate-500 text-xs font-semibold">Alter assessment durations, constraints, and scheduling times.</p>
-        </div>
-
-        <div class="grid gap-6 sm:grid-cols-2">
+        </div>        <div class="grid gap-6 sm:grid-cols-3">
           <div>
             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Time Limit (Minutes)</label>
             <input type="number" min="1" v-model="form.time_limit_minutes" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
@@ -66,17 +64,25 @@
             <input type="number" min="0" step="0.1" v-model="form.passing_score" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
             <p v-if="form.errors.passing_score" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.passing_score }}</p>
           </div>
+
+          <div>
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Allowed Attempts</label>
+            <input type="number" min="1" v-model="form.allowed_attempts" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <p v-if="form.errors.allowed_attempts" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.allowed_attempts }}</p>
+          </div>
         </div>
 
         <div class="grid gap-6 sm:grid-cols-2 border-t border-slate-100 pt-6">
           <div>
             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Available From</label>
-            <input type="datetime-local" v-model="form.available_from" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-950 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <input type="datetime-local" v-model="form.available_from" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-955 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <p v-if="form.errors.available_from" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.available_from }}</p>
           </div>
 
           <div>
             <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Available Until</label>
-            <input type="datetime-local" v-model="form.available_until" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-950 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <input type="datetime-local" v-model="form.available_until" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-955 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
+            <p v-if="form.errors.available_until" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ form.errors.available_until }}</p>
           </div>
         </div>
       </div>
@@ -148,10 +154,11 @@ const form = useForm({
   description: props.questionnaire.description || '',
   instructions: props.questionnaire.instructions || '',
   time_limit_minutes: props.questionnaire.time_limit_minutes || 30,
-  available_from: props.questionnaire.available_from ? props.questionnaire.available_from.substring(0, 16) : '',
-  available_until: props.questionnaire.available_until ? props.questionnaire.available_until.substring(0, 16) : '',
+  available_from: props.questionnaire.available_from ? props.questionnaire.available_from.substring(0, 16).replace(' ', 'T') : '',
+  available_until: props.questionnaire.available_until ? props.questionnaire.available_until.substring(0, 16).replace(' ', 'T') : '',
   status: props.questionnaire.status || 'draft',
   passing_score: props.questionnaire.passing_score || 0,
+  allowed_attempts: props.questionnaire.allowed_attempts || 1,
 })
 
 const submitForm = () => {

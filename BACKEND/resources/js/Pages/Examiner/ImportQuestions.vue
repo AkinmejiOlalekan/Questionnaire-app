@@ -61,16 +61,21 @@
 
       <!-- Supported Formats block -->
       <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
-        <div>
-          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Supported File Formats</h3>
-          <p class="text-slate-500 text-xs font-semibold font-display">Ensure your import files align with these layouts.</p>
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4">
+          <div>
+            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display mb-1">Supported File Formats</h3>
+            <p class="text-slate-500 text-xs font-semibold font-display">Ensure your import files align with these layouts.</p>
+          </div>
+          <button type="button" @click="downloadTemplate" class="inline-flex items-center justify-center rounded-2xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-4 py-2.5 text-xs transition uppercase tracking-wider border border-blue-100/50">
+            Download Sample Template
+          </button>
         </div>
 
         <div class="grid gap-6 md:grid-cols-2">
           <div class="bg-blue-50/20 border border-blue-100/10 rounded-2xl p-5 space-y-3">
             <h4 class="text-xs font-bold text-slate-800 font-display uppercase tracking-wider border-b border-slate-200/40 pb-2">Sheet / Table layouts (CSV, XLSX)</h4>
             <p class="text-xs text-slate-500 font-medium leading-relaxed">
-              Include a header row. Recognized columns: <code>type</code>, <code>text</code>, <code>points</code>, <code>options</code> (pipe-separated values), and <code>correct_options</code>.
+              Include a header row. Expected columns: <code>Question</code>, <code>OptionA</code>, <code>OptionB</code>, <code>OptionC</code>, <code>OptionD</code>, <code>Answer</code> (e.g., <code>OptionA</code> or <code>OptionB|OptionD</code>), <code>Type</code> (e.g., <code>single_choice</code>, <code>multiple_choice</code>, <code>free_text</code>), <code>Points</code>, and <code>Explanation</code>.
             </p>
           </div>
 
@@ -95,7 +100,7 @@ Option A
       <!-- Action Button Footer -->
       <div class="bg-white border border-slate-200/80 rounded-3xl p-6 md:p-8 shadow-sm flex justify-end">
         <button type="submit" class="w-full sm:w-auto inline-flex items-center justify-center rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-3.5 text-xs shadow-sm shadow-blue-500/10 transition disabled:opacity-50 tracking-wider uppercase" :disabled="form.processing || (importSource === 'local' ? !selectedFile : !form.question_file_url)">
-          {{ form.processing ? 'Importing...' : 'Import Questions Pool' }}
+          {{ form.processing ? 'Importing...' : 'Import Questions' }}
         </button>
       </div>
     </form>
@@ -152,5 +157,66 @@ const submitForm = () => {
   form.post(route('examiner.questions.import.store'), {
     preserveScroll: true,
   })
+}
+
+const downloadTemplate = () => {
+  const headers = ['Question', 'OptionA', 'OptionB', 'OptionC', 'OptionD', 'Answer', 'Type', 'Points', 'Explanation']
+  const samples = [
+    [
+      'What is the capital of France?',
+      'Paris',
+      'London',
+      'Berlin',
+      'Madrid',
+      'OptionA',
+      'single_choice',
+      '1',
+      'Paris is the capital and most populous city of France.'
+    ],
+    [
+      'Which of the following are programming languages?',
+      'HTML',
+      'PHP',
+      'CSS',
+      'JavaScript',
+      'OptionB|OptionD',
+      'multiple_choice',
+      '2',
+      'PHP and JavaScript are server and client side programming languages respectively.'
+    ],
+    [
+      'Describe the difference between GET and POST requests.',
+      '',
+      '',
+      '',
+      '',
+      'GET requests parameters are in the URL while POST request parameters are in the message body.',
+      'free_text',
+      '5',
+      'Check explanation for URL parameter comparison vs request body payload.'
+    ]
+  ]
+
+  let csvContent = '\uFEFF' // UTF-8 BOM for proper excel import formatting
+  csvContent += headers.join(',') + '\r\n'
+  samples.forEach((row) => {
+    const escapedRow = row.map((val) => {
+      let v = String(val)
+      if (v.includes(',') || v.includes('"') || v.includes('\n') || v.includes('\r')) {
+        v = '"' + v.replace(/"/g, '""') + '"'
+      }
+      return v
+    })
+    csvContent += escapedRow.join(',') + '\r\n'
+  })
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.setAttribute('href', url)
+  link.setAttribute('download', 'questions_import_template.csv')
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
 }
 </script>

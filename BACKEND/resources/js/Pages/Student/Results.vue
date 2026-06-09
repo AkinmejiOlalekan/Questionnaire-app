@@ -42,18 +42,21 @@
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
                 <div class="flex items-center gap-3">
-                  <span class="text-xs font-extrabold text-slate-800 w-10 font-display">{{ attempt.score }}%</span>
-                  <div class="w-32 bg-slate-50 rounded-full h-1.5 border border-slate-200/50 overflow-hidden hidden sm:block">
+                  <span class="text-xs font-extrabold text-slate-800 w-10 font-display">
+                    <span v-if="attempt.results_published">{{ attempt.score }}%</span>
+                    <span v-else class="text-slate-400 font-bold uppercase tracking-wider">Pending</span>
+                  </span>
+                  <div v-if="attempt.results_published" class="w-32 bg-slate-50 rounded-full h-1.5 border border-slate-200/50 overflow-hidden hidden sm:block">
                     <div class="h-full rounded-full transition-all duration-300 animate-pulse" :class="attempt.score >= 70 ? 'bg-emerald-500' : attempt.score >= 50 ? 'bg-amber-500' : 'bg-rose-500'" :style="{ width: attempt.score + '%' }"></div>
                   </div>
                 </div>
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
                 <span 
-                  :class="attempt.passed ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-100'" 
+                  :class="attempt.results_published ? (attempt.passed ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-100') : 'bg-amber-50 text-amber-700 border-amber-100'" 
                   class="inline-flex items-center px-2.5 py-0.5 text-[9px] font-extrabold rounded-full border uppercase tracking-wider"
                 >
-                  {{ attempt.passed ? 'Passed' : 'Failed' }}
+                  {{ attempt.results_published ? (attempt.passed ? 'Passed' : 'Failed') : 'Pending Grading' }}
                 </span>
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-xs text-slate-500 font-semibold">

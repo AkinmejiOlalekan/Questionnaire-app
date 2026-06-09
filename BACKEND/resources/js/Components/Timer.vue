@@ -11,7 +11,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 
 const props = defineProps({
     seconds: {
@@ -24,6 +24,10 @@ const emit = defineEmits(['timeout'])
 
 const timeLeft = ref(props.seconds ?? 0);
 let interval = null;
+
+watch(() => props.seconds, (newVal) => {
+    timeLeft.value = newVal;
+});
 
 const formattedTime = computed(() => {
     const minutes = Math.floor(timeLeft.value / 60);

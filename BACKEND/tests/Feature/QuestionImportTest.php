@@ -170,5 +170,161 @@ class QuestionImportTest extends TestCase
             'status' => 'published',
         ]);
     }
+
+    public function test_examiner_questions_route_groups_imported_questions()
+    {
+        // 1. Create an imported questionnaire
+        $importedQuestionnaire = \App\Models\Questionnaire::create([
+            'title' => 'Imported Questionnaire Quiz',
+            'description' => 'Description',
+            'instructions' => 'Instructions',
+            'time_limit_minutes' => 30,
+            'status' => 'draft',
+            'passing_score' => 50,
+            'created_by' => $this->examiner->id,
+            'is_imported' => true,
+        ]);
+
+        // Create questions and attach to the imported questionnaire
+        $q1 = \App\Models\Question::create([
+            'created_by' => $this->examiner->id,
+            'type' => 'single_choice',
+            'text' => 'Imported Question 1',
+            'points' => 2,
+        ]);
+        $q2 = \App\Models\Question::create([
+            'created_by' => $this->examiner->id,
+            'type' => 'free_text',
+            'text' => 'Imported Question 2',
+            'points' => 3,
+        ]);
+        $importedQuestionnaire->questions()->attach($q1->id, ['order' => 1]);
+        $importedQuestionnaire->questions()->attach($q2->id, ['order' => 2]);
+
+        // 2. Create a manual (non-imported) question
+        $manualQuestion = \App\Models\Question::create([
+            'created_by' => $this->examiner->id,
+            'type' => 'single_choice',
+            'text' => 'Manual Question 1',
+            'points' => 1,
+        ]);
+
+        // Get questions list
+        $response = $this->actingAs($this->examiner)
+            ->get('/examiner/questions');
+
+        $response->assertStatus(200);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Examiner/Questions')
+            ->has('questions', 2) // One grouped question for the imported questionnaire, and one manual question
+            ->where('questions.0.id', 'imported-' . $importedQuestionnaire->id)
+            ->where('questions.0.text', 'Imported Questionnaire Quiz')
+            ->where('questions.0.type', 'imported_pool')
+            ->where('questions.0.points', 5)
+            ->where('questions.0.is_imported_group', true)
+            ->where('questions.0.question_count', 2)
+            
+            ->where('questions.1.id', $manualQuestion->id)
+            ->where('questions.1.text', 'Manual Question 1')
+            ->where('questions.1.is_imported_group', false)
+        );
+    }
+
+    public function test_examiner_can_import_csv_with_new_template_columns_preserving_blank_options()
+    {
+        $csvContent = "Question,OptionA,OptionB,OptionC,OptionD,Answer,Type,Points,Explanation\n" .
+            "\"What is 2+2?\",\"3\",\"\",\"5\",\"4\",OptionD,single_choice,1,\"Basic math\"\n";
+
+        $file = UploadedFile::fake()->createWithContent('questions.csv', $csvContent);
+
+        $response = $this->actingAs($this->examiner)
+            ->post('/examiner/questions/import', [
+                'question_file' => $file,
+            ]);
+
+        $response->assertStatus(200);
+
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Examiner/CreateQuestionnaire')
+            ->has('importedQuestions', 1)
+            ->where('importedQuestions.0.text', 'What is 2+2?')
+            ->where('importedQuestions.0.type', 'single_choice')
+            ->where('importedQuestions.0.points', 1)
+            ->where('importedQuestions.0.explanation', 'Basic math')
+            ->where('importedQuestions.0.options.0', '3')
+            ->where('importedQuestions.0.options.1', '') // Preserved blank option
+            ->where('importedQuestions.0.options.2', '5')
+            ->where('importedQuestions.0.options.3', '4')
+            ->where('importedQuestions.0.correct_options.0', 'OptionD')
+        );
+    }
+
+    public function test_examiner_can_import_free_text_question_mapping_answer_to_reference_answer()
+    {
+        $csvContent = "Question,Answer,Type,Points\n" .
+            "\"Describe Laravel.\",\"Laravel is a PHP framework.\",free_text,5\n";
+
+        $file = UploadedFile::fake()->createWithContent('questions.csv', $csvContent);
+
+        $response = $this->actingAs($this->examiner)
+            ->post('/examiner/questions/import', [
+                'question_file' => $file,
+            ]);
+
+        $response->assertStatus(200);
+
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Examiner/CreateQuestionnaire')
+            ->has('importedQuestions', 1)
+            ->where('importedQuestions.0.text', 'Describe Laravel.')
+            ->where('importedQuestions.0.type', 'free_text')
+            ->where('importedQuestions.0.points', 5)
+            ->where('importedQuestions.0.reference_answer', 'Laravel is a PHP framework.')
+        );
+    }
+
+    public function test_examiner_can_import_csv_with_quetion_spelling_typo()
+    {
+        $csvContent = "Quetion,OptionA,OptionB,OptionC,OptionD,Answer,Type,Points,Explanation\n" .
+            "\"What is 2+2?\",\"3\",\"\",\"5\",\"4\",OptionD,single_choice,1,\"Basic math\"\n";
+
+        $file = UploadedFile::fake()->createWithContent('questions.csv', $csvContent);
+
+        $response = $this->actingAs($this->examiner)
+            ->post('/examiner/questions/import', [
+                'question_file' => $file,
+            ]);
+
+        $response->assertStatus(200);
+
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Examiner/CreateQuestionnaire')
+            ->has('importedQuestions', 1)
+            ->where('importedQuestions.0.text', 'What is 2+2?')
+        );
+    }
+
+    public function test_examiner_can_import_csv_with_utf8_bom()
+    {
+        // Prepend UTF-8 BOM (EF BB BF)
+        $csvContent = "\xEF\xBB\xBFQuestion,OptionA,OptionB,OptionC,OptionD,Answer,Type,Points,Explanation\n" .
+            "\"What is 2+2?\",\"3\",\"\",\"5\",\"4\",OptionD,single_choice,1,\"Basic math\"\n";
+
+        $file = UploadedFile::fake()->createWithContent('questions.csv', $csvContent);
+
+        $response = $this->actingAs($this->examiner)
+            ->post('/examiner/questions/import', [
+                'question_file' => $file,
+            ]);
+
+        $response->assertStatus(200);
+
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('Examiner/CreateQuestionnaire')
+            ->has('importedQuestions', 1)
+            ->where('importedQuestions.0.text', 'What is 2+2?')
+        );
+    }
 }
+
 

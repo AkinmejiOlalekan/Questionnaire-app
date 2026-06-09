@@ -16,7 +16,8 @@ class Questionnaire extends Model
         'question_display_mode', 'questions_per_page',
         'shuffle_questions', 'shuffle_options',
         'show_mcq_score_immediately', 'allow_back_navigation',
-        'passing_score', 'allowed_attempts', 'created_by', 'organization_id'
+        'passing_score', 'allowed_attempts', 'created_by', 'organization_id',
+        'is_imported'
     ];
 
     protected $casts = [
@@ -29,6 +30,7 @@ class Questionnaire extends Model
         'allowed_attempts' => 'integer',
         'created_by' => 'integer',
         'organization_id' => 'integer',
+        'is_imported' => 'boolean',
     ];
 
     public function creator()

@@ -94,8 +94,19 @@
           <div class="p-6">
             <div class="flex justify-between items-start mb-4">
               <h4 class="text-sm font-bold text-slate-900 font-display leading-snug truncate max-w-[70%]" :title="questionnaire.title">{{ questionnaire.title }}</h4>
-              <span :class="questionnaire.is_available ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-100'" class="px-2 py-0.5 text-[9px] font-extrabold uppercase rounded-full border tracking-wide">
-                {{ questionnaire.is_available ? 'Available' : 'Closed' }}
+              <span 
+                :class="{
+                  'bg-emerald-50 text-emerald-700 border-emerald-100': questionnaire.availability_status === 'available',
+                  'bg-blue-50 text-blue-700 border-blue-100': questionnaire.availability_status === 'upcoming',
+                  'bg-rose-50 text-rose-700 border-rose-100': questionnaire.availability_status === 'closed',
+                  'bg-slate-50 text-slate-700 border-slate-100': questionnaire.availability_status === 'draft',
+                }" 
+                class="px-2 py-0.5 text-[9px] font-extrabold uppercase rounded-full border tracking-wide"
+              >
+                <span v-if="questionnaire.availability_status === 'available'">Available</span>
+                <span v-else-if="questionnaire.availability_status === 'upcoming'">Upcoming</span>
+                <span v-else-if="questionnaire.availability_status === 'closed'">Closed</span>
+                <span v-else>Draft</span>
               </span>
             </div>
             <p class="text-slate-500 text-xs leading-relaxed line-clamp-2 mb-6 font-medium">{{ questionnaire.description || 'No description provided.' }}</p>
@@ -127,7 +138,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
               </svg>
-              <span>{{ starting && startingId === questionnaire.id ? 'Starting...' : 'Start Assessment' }}</span>
+              <span>{{ starting && startingId === questionnaire.id ? 'Starting...' : (questionnaire.has_in_progress ? 'Resume Assessment' : 'Start Assessment') }}</span>
             </button>
             
             <button 
@@ -147,7 +158,10 @@
               disabled
               class="w-full bg-slate-100 text-slate-400 font-bold py-2.5 rounded-xl text-xs cursor-not-allowed tracking-wider uppercase border border-slate-200"
             >
-              Not Available
+              <span v-if="questionnaire.availability_status === 'upcoming'">Upcoming</span>
+              <span v-else-if="questionnaire.availability_status === 'closed'">Closed</span>
+              <span v-else-if="questionnaire.availability_status === 'draft'">Draft Mode</span>
+              <span v-else>Not Available</span>
             </button>
           </div>
         </div>
@@ -189,11 +203,14 @@
                   <div class="text-xs font-bold text-slate-900 font-display">{{ result.questionnaire_title }}</div>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap">
-                  <div class="text-xs font-extrabold text-blue-600 font-display">{{ result.score }}%</div>
+                  <div class="text-xs font-extrabold text-blue-600 font-display">
+                    <span v-if="result.results_published">{{ result.score }}%</span>
+                    <span v-else class="text-slate-400 font-bold uppercase tracking-wider">Pending</span>
+                  </div>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap">
-                  <span :class="getGradeClass(result.score)" class="inline-flex items-center px-2 py-0.5 text-[9px] font-extrabold uppercase rounded-full border tracking-wide">
-                    {{ getGrade(result.score) }}
+                  <span :class="result.results_published ? getGradeClass(result.score) : 'bg-amber-50 text-amber-700 border-amber-100'" class="inline-flex items-center px-2 py-0.5 text-[9px] font-extrabold uppercase rounded-full border tracking-wide">
+                    {{ result.results_published ? getGrade(result.score) : 'Pending' }}
                   </span>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-xs text-slate-500 font-semibold">
@@ -201,10 +218,10 @@
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap">
                   <span 
-                    :class="result.status === 'passed' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-rose-50 text-rose-700 border-rose-100'" 
+                    :class="result.status === 'passed' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : result.status === 'pending' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-rose-50 text-rose-700 border-rose-100'" 
                     class="inline-flex items-center px-2 py-0.5 text-[9px] font-extrabold rounded-full border uppercase tracking-widest"
                   >
-                    {{ result.status === 'passed' ? 'Passed' : 'Failed' }}
+                    {{ result.status === 'passed' ? 'Passed' : result.status === 'pending' ? 'Pending' : 'Failed' }}
                   </span>
                 </td>
               </tr>
@@ -352,7 +369,9 @@ const confirmStart = () => {
     onError: (errors) => {
       starting.value = false
       startingId.value = null
-      alert(errors.message || 'Failed to start questionnaire')
+      const firstError = Object.values(errors || {})[0]
+      const errorMessage = errors?.message || (Array.isArray(firstError) ? firstError[0] : firstError) || 'Failed to start questionnaire'
+      alert(errorMessage)
     }
   })
 }
