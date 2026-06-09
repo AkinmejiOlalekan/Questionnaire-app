@@ -12,19 +12,7 @@
       </div>
 
       <form @submit.prevent="submit" class="space-y-4">
-        <div>
-          <input
-            v-model="form.username"
-            type="text"
-            placeholder="Username"
-            class="w-full border rounded-xl px-4 py-3"
-            :class="{ 'border-red-500': form.errors.username }"
-            required
-          />
-          <div v-if="form.errors.username" class="text-red-500 text-sm mt-1">
-            {{ form.errors.username }}
-          </div>
-        </div>
+
 
         <div>
           <input
@@ -117,7 +105,7 @@
 import { useForm } from '@inertiajs/vue3'
 
 const form = useForm({
-  username: '',
+
   first_name: '',
   last_name: '',
   email: '',

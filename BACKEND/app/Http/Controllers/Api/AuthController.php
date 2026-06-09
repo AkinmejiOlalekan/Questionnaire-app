@@ -96,21 +96,32 @@ class AuthController extends Controller
         try {
             // Validate registration data matching your User model
             $validated = $request->validate([
-                'username' => ['required', 'string', 'max:255', 'unique:users', 'regex:/^[a-zA-Z0-9_]+$/'],
                 'first_name' => ['required', 'string', 'max:255', 'regex:/^[a-zA-Z\s]+$/'],
                 'last_name' => ['required', 'string', 'max:255', 'regex:/^[a-zA-Z\s]+$/'],
                 'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
                 'password' => ['required', 'string', 'min:8', 'confirmed'],
                 'role_id' => ['sometimes', 'integer', 'exists:roles,id'],
             ], [
-                'username.unique' => 'This username is already taken.',
-                'username.regex' => 'Username can only contain letters, numbers, and underscores.',
                 'email.unique' => 'This email is already registered.',
                 'first_name.regex' => 'First name must contain only letters and spaces.',
                 'last_name.regex' => 'Last name must contain only letters and spaces.',
                 'password.min' => 'Password must be at least 8 characters long.',
                 'password.confirmed' => 'Password confirmation does not match.',
             ]);
+
+            // Generate clean username from first name
+            $baseUsername = preg_replace('/[^a-zA-Z0-9_]/', '', $validated['first_name']);
+            if (empty($baseUsername)) {
+                $baseUsername = 'user';
+            }
+            
+            // To ensure uniqueness, check if the username already exists.
+            $username = $baseUsername;
+            $counter = 1;
+            while (User::where('username', $username)->exists()) {
+                $username = $baseUsername . $counter;
+                $counter++;
+            }
 
             // Begin database transaction
             DB::beginTransaction();
@@ -122,7 +133,7 @@ class AuthController extends Controller
 
                 // Create new user
                 $user = User::create([
-                    'username' => $validated['username'],
+                    'username' => $username,
                     'first_name' => $validated['first_name'],
                     'last_name' => $validated['last_name'],
                     'email' => $validated['email'],

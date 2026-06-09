@@ -24,7 +24,10 @@
     <main class="max-w-3xl mx-auto px-6 py-12">
       <!-- Status toast -->
       <div v-if="saveStatus" class="mb-4">
-        <div class="rounded-2xl border border-blue-100 bg-blue-50/60 backdrop-blur-sm px-4 py-3 text-xs font-bold text-blue-800 shadow-sm">
+        <div 
+          :class="isSaveError ? 'border-rose-100 bg-rose-50 text-rose-800' : 'border-blue-100 bg-blue-50/60 text-blue-800'"
+          class="rounded-2xl border backdrop-blur-sm px-4 py-3 text-xs font-bold shadow-sm"
+        >
           {{ saveStatus }}
         </div>
       </div>
@@ -149,6 +152,7 @@ const questionnaireTitle = ref(props.questionnaire.title)
 const autoSaveTimer = ref(null)
 const saveStatus = ref('')
 const saveStatusTimer = ref(null)
+const isSaveError = ref(false)
 const submitting = ref(false)
 const submitError = ref('')
 
@@ -215,16 +219,15 @@ const saveProgress = async () => {
       questionnaireTitle.value = data.title
     }
 
-    saveStatus.value = 'Progress saved successfully.'
-    if (saveStatusTimer.value) clearTimeout(saveStatusTimer.value)
-    saveStatusTimer.value = setTimeout(() => {
-      saveStatus.value = ''
-    }, 2500)
+    saveStatus.value = ''
+    isSaveError.value = false
   } catch (error) {
+    isSaveError.value = true
     saveStatus.value = error.message || 'Failed to save progress.'
     if (saveStatusTimer.value) clearTimeout(saveStatusTimer.value)
     saveStatusTimer.value = setTimeout(() => {
       saveStatus.value = ''
+      isSaveError.value = false
     }, 3500)
   }
 }
@@ -354,12 +357,26 @@ const removeAntiCheatListeners = () => {
   window.removeEventListener('blur', handleWindowBlur)
 }
 
+let inertiaBeforeHook = null
+
 onMounted(() => {
   // Start camera
   startCamera()
 
   // Add anti-cheat listeners
   addAntiCheatListeners()
+
+  // Hook into Inertia navigation to auto-submit when leaving the page
+  inertiaBeforeHook = router.on('before', (event) => {
+    if (wasAutoSubmitted.value || submitting.value) return
+    
+    const targetUrl = event.detail.visit.url.toString()
+    const isSamePage = targetUrl.includes(`/student/take/${props.attempt.id}`) || targetUrl.includes(`/take/${props.attempt.id}`)
+    if (!isSamePage) {
+      autoSubmitTest()
+      event.preventDefault()
+    }
+  })
 
   // Load saved responses if any
   if (props.attempt.responses) {
@@ -380,7 +397,7 @@ onMounted(() => {
   // Auto-save & sync every 10 seconds
   autoSaveTimer.value = setInterval(saveProgress, 10000)
   
-  // Warn before leaving
+  // Warn before leaving and auto-submit
   window.addEventListener('beforeunload', beforeUnload)
 })
 
@@ -389,10 +406,14 @@ onBeforeUnmount(() => {
   removeAntiCheatListeners()
   if (autoSaveTimer.value) clearInterval(autoSaveTimer.value)
   window.removeEventListener('beforeunload', beforeUnload)
+  if (inertiaBeforeHook) {
+    inertiaBeforeHook()
+  }
 })
 
 const beforeUnload = (e) => {
   if (wasAutoSubmitted.value || submitting.value) return
+  autoSubmitTest()
   e.preventDefault()
   e.returnValue = ''
 }

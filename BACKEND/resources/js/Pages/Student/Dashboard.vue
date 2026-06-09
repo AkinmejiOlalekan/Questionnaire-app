@@ -1,7 +1,7 @@
 <template>
   <StudentLayout :user="user">
     <!-- Hero Banner -->
-    <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-900 p-8 md:p-12 text-white shadow-xl shadow-blue-900/15 mb-8 border border-blue-600/35">
+    <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-blue-700 via-blue-800 to-indigo-900 p-6 md:p-8 text-white shadow-xl shadow-blue-900/15 mb-6 border border-blue-600/35">
       <!-- Glow spots -->
       <div class="absolute right-0 top-0 -translate-x-12 -translate-y-12 w-[35rem] h-[35rem] rounded-full bg-gradient-to-br from-blue-400/20 to-indigo-400/20 blur-3xl pointer-events-none"></div>
       <div class="absolute left-1/4 bottom-0 translate-y-1/3 w-80 h-80 rounded-full bg-blue-300/10 blur-2xl pointer-events-none"></div>
@@ -20,9 +20,9 @@
     </div>
 
     <!-- Stats Cards Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
       <!-- Total Questionnaires Card -->
-      <div class="bg-white rounded-2xl border-t-4 border-t-blue-700 border-x border-b border-slate-200/80 shadow-sm p-6 hover:shadow-md hover:scale-[1.01] transition-all duration-300">
+      <div class="bg-white rounded-xl border-t-4 border-t-blue-700 border-x border-b border-slate-200/80 shadow-sm p-4 hover:shadow-md hover:scale-[1.01] transition-all duration-300">
         <div class="flex items-center justify-between">
           <div>
             <p class="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Total Questionnaires</p>
@@ -37,7 +37,7 @@
       </div>
 
       <!-- Completed Tests Card -->
-      <div class="bg-white rounded-2xl border-t-4 border-t-emerald-600 border-x border-b border-slate-200/80 shadow-sm p-6 hover:shadow-md hover:scale-[1.01] transition-all duration-300">
+      <div class="bg-white rounded-xl border-t-4 border-t-emerald-600 border-x border-b border-slate-200/80 shadow-sm p-4 hover:shadow-md hover:scale-[1.01] transition-all duration-300">
         <div class="flex items-center justify-between">
           <div>
             <p class="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Completed Tests</p>
@@ -52,7 +52,7 @@
       </div>
 
       <!-- Average Score Card -->
-      <div class="bg-white rounded-2xl border-t-4 border-t-amber-500 border-x border-b border-slate-200/80 shadow-sm p-6 hover:shadow-md hover:scale-[1.01] transition-all duration-300">
+      <div class="bg-white rounded-xl border-t-4 border-t-amber-500 border-x border-b border-slate-200/80 shadow-sm p-4 hover:shadow-md hover:scale-[1.01] transition-all duration-300">
         <div class="flex items-center justify-between">
           <div>
             <p class="text-slate-400 text-[10px] font-bold uppercase tracking-wider">Average Score</p>
@@ -68,8 +68,8 @@
     </div>
 
     <!-- Active Questionnaires Grid -->
-    <div class="mb-10">
-      <div class="flex justify-between items-center mb-6">
+    <div class="mb-6">
+      <div class="flex justify-between items-center mb-4">
         <div>
           <h3 class="text-lg font-bold text-slate-900 font-display uppercase tracking-wider">Active Assessments</h3>
           <p class="text-slate-500 text-xs mt-0.5">Assigned assessments open for attempts.</p>
@@ -89,10 +89,10 @@
         <p class="text-slate-400 text-xs mt-1 max-w-sm mx-auto font-medium">There are no questionnaires open for submission right now. Check back soon!</p>
       </div>
 
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <div v-for="questionnaire in availableQuestionnaires" :key="questionnaire.id" class="bg-white border border-slate-200/80 rounded-2xl shadow-sm hover:shadow-md hover:scale-[1.01] transition-all duration-300 flex flex-col justify-between overflow-hidden">
-          <div class="p-6">
-            <div class="flex justify-between items-start mb-4">
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div v-for="questionnaire in availableQuestionnaires" :key="questionnaire.id" class="bg-white border border-slate-200/80 rounded-xl shadow-sm hover:shadow-md hover:scale-[1.01] transition-all duration-300 flex flex-col justify-between overflow-hidden">
+          <div class="p-4">
+            <div class="flex justify-between items-start mb-3">
               <h4 class="text-sm font-bold text-slate-900 font-display leading-snug truncate max-w-[70%]" :title="questionnaire.title">{{ questionnaire.title }}</h4>
               <span 
                 :class="{
@@ -109,9 +109,9 @@
                 <span v-else>Draft</span>
               </span>
             </div>
-            <p class="text-slate-500 text-xs leading-relaxed line-clamp-2 mb-6 font-medium">{{ questionnaire.description || 'No description provided.' }}</p>
+            <p class="text-slate-500 text-xs leading-relaxed line-clamp-2 mb-4 font-medium">{{ questionnaire.description || 'No description provided.' }}</p>
             
-            <div class="space-y-2 border-t border-slate-100 pt-4 text-xs font-bold text-slate-500">
+            <div class="space-y-1.5 border-t border-slate-100 pt-3 text-xs font-bold text-slate-500">
               <div class="flex justify-between">
                 <span>Questions</span>
                 <span class="text-slate-900 font-display">{{ questionnaire.total_questions }}</span>
@@ -124,10 +124,14 @@
                 <span>Attempts</span>
                 <span class="text-slate-900 font-display">{{ questionnaire.attempts_used }} / {{ questionnaire.max_attempts }}</span>
               </div>
+              <div v-if="questionnaire.due_date" class="flex justify-between text-rose-600 font-bold">
+                <span>Due Date & Time</span>
+                <span class="font-display">{{ formatDateTime(questionnaire.due_date) }}</span>
+              </div>
             </div>
           </div>
 
-          <div class="px-6 pb-6 bg-slate-50/50 border-t border-slate-100/50 pt-4">
+          <div class="px-4 pb-4 bg-slate-50/50 border-t border-slate-100/50 pt-3">
             <button 
               v-if="questionnaire.can_attempt"
               @click="startQuestionnaire(questionnaire.id)"
@@ -169,8 +173,8 @@
     </div>
 
     <!-- Recent Results Section -->
-    <div v-if="recentResults.length > 0" class="mb-10">
-      <div class="flex justify-between items-center mb-6">
+    <div v-if="recentResults.length > 0" class="mb-6">
+      <div class="flex justify-between items-center mb-4">
         <div>
           <h3 class="text-lg font-bold text-slate-900 font-display uppercase tracking-wider">Recent Scores</h3>
           <p class="text-slate-500 text-xs mt-0.5">Review your latest submitted attempt evaluations.</p>
@@ -180,16 +184,16 @@
         </Link>
       </div>
 
-      <div class="bg-white border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+      <div class="bg-white border border-slate-200/80 rounded-xl shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
           <table class="min-w-full divide-y divide-slate-100">
             <thead class="bg-slate-50/70">
               <tr>
-                <th class="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Questionnaire</th>
-                <th class="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Score</th>
-                <th class="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Performance</th>
-                <th class="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Completed</th>
-                <th class="px-6 py-4 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Status</th>
+                <th class="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Questionnaire</th>
+                <th class="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Score</th>
+                <th class="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Performance</th>
+                <th class="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Completed</th>
+                <th class="px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider font-display">Status</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 bg-white">
@@ -199,24 +203,24 @@
                 class="hover:bg-slate-50/50 cursor-pointer transition-colors duration-150" 
                 @click="viewDetailedResult"
               >
-                <td class="px-6 py-4 whitespace-nowrap">
+                <td class="px-4 py-3 whitespace-nowrap">
                   <div class="text-xs font-bold text-slate-900 font-display">{{ result.questionnaire_title }}</div>
                 </td>
-                <td class="px-6 py-4 whitespace-nowrap">
+                <td class="px-4 py-3 whitespace-nowrap">
                   <div class="text-xs font-extrabold text-blue-600 font-display">
                     <span v-if="result.results_published">{{ result.score }}%</span>
                     <span v-else class="text-slate-400 font-bold uppercase tracking-wider">Pending</span>
                   </div>
                 </td>
-                <td class="px-6 py-4 whitespace-nowrap">
+                <td class="px-4 py-3 whitespace-nowrap">
                   <span :class="result.results_published ? getGradeClass(result.score) : 'bg-amber-50 text-amber-700 border-amber-100'" class="inline-flex items-center px-2 py-0.5 text-[9px] font-extrabold uppercase rounded-full border tracking-wide">
                     {{ result.results_published ? getGrade(result.score) : 'Pending' }}
                   </span>
                 </td>
-                <td class="px-6 py-4 whitespace-nowrap text-xs text-slate-500 font-semibold">
+                <td class="px-4 py-3 whitespace-nowrap text-xs text-slate-500 font-semibold">
                   {{ formatDateTime(result.completed_at) }}
                 </td>
-                <td class="px-6 py-4 whitespace-nowrap">
+                <td class="px-4 py-3 whitespace-nowrap">
                   <span 
                     :class="result.status === 'passed' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : result.status === 'pending' ? 'bg-amber-50 text-amber-700 border-amber-100' : 'bg-rose-50 text-rose-700 border-rose-100'" 
                     class="inline-flex items-center px-2 py-0.5 text-[9px] font-extrabold rounded-full border uppercase tracking-widest"

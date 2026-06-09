@@ -59,6 +59,10 @@
               <span>Attempts Remaining</span>
               <span class="text-slate-900 font-display">{{ questionnaire.attempts_used }} / {{ questionnaire.max_attempts }}</span>
             </div>
+            <div v-if="questionnaire.due_date" class="flex justify-between text-rose-600 font-bold">
+              <span>Due Date & Time</span>
+              <span class="font-display">{{ formatDateTime(questionnaire.due_date) }}</span>
+            </div>
           </div>
         </div>
 
@@ -140,5 +144,13 @@ const startQuestionnaire = (id) => {
 
 const viewResults = () => {
   router.visit('/student/results')
+}
+
+const formatDateTime = (date) => {
+  if (!date) return 'N/A'
+  return new Date(date).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  })
 }
 </script>

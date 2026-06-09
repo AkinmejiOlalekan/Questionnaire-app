@@ -182,28 +182,28 @@
     </section>
 
     <!-- Integration and CTA -->
-    <section class="max-w-7xl mx-auto px-6 py-16">
-      <div class="rounded-[2rem] border border-slate-200 bg-gradient-to-r from-indigo-100 via-white to-purple-100 p-10 shadow-xl shadow-slate-200/40">
-        <div class="grid gap-10 lg:grid-cols-[1.1fr_0.9fr] items-center">
+    <section class="max-w-7xl mx-auto px-6 py-8">
+      <div class="rounded-3xl border border-slate-200 bg-gradient-to-r from-indigo-100 via-white to-purple-100 p-6 md:p-8 shadow-md shadow-slate-200/30">
+        <div class="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] items-center">
           <div>
-            <p class="text-sm uppercase tracking-[0.3em] text-indigo-600">Built for Modern Workflows</p>
-            <h2 class="mt-4 text-4xl font-extrabold text-slate-900">Integrate assessment into your existing systems</h2>
-            <p class="mt-5 text-lg leading-8 text-slate-600">
+            <p class="text-[10px] font-bold uppercase tracking-[0.24em] text-indigo-600">Built for Modern Workflows</p>
+            <h2 class="mt-2 text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900 leading-tight">Integrate assessment into your existing systems</h2>
+            <p class="mt-3.5 text-xs md:text-sm leading-relaxed text-slate-600">
               Our platform integrates seamlessly with your existing systems. The RESTful API enables connection with learning management systems, student information systems, and custom portals. Export data in standard formats for further analysis or record-keeping. Webhook support allows real-time notifications for key events like test completion and result publication.
             </p>
-            <div class="mt-8 flex flex-wrap gap-4">
-              <a href="/register" class="inline-flex items-center justify-center rounded-full bg-indigo-600 px-6 py-3 text-base font-semibold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700">Start Your Free Trial Today</a>
-              <a href="/login" class="inline-flex items-center justify-center rounded-full border border-slate-300 bg-white px-6 py-3 text-base font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-600">Sign In</a>
+            <div class="mt-5 flex flex-wrap gap-3">
+              <a href="/register" class="inline-flex items-center justify-center rounded-full bg-indigo-600 px-4.5 py-2.5 text-xs font-semibold text-white shadow-sm shadow-indigo-500/10 hover:bg-indigo-700">Start Your Free Trial Today</a>
+              <a href="/login" class="inline-flex items-center justify-center rounded-full border border-slate-300 bg-white px-4.5 py-2.5 text-xs font-semibold text-slate-700 hover:border-indigo-300 hover:text-indigo-600">Sign In</a>
             </div>
           </div>
-          <div class="rounded-[1.8rem] bg-white p-8 shadow-xl shadow-slate-200/70 border border-slate-200">
-            <p class="text-sm uppercase tracking-[0.24em] text-indigo-600">Ready to Transform Your Assessments?</p>
-            <h3 class="mt-4 text-3xl font-semibold text-slate-900">Stop juggling spreadsheets, manual grading, and disconnected tools.</h3>
-            <p class="mt-4 text-slate-600 leading-7">
+          <div class="rounded-2xl bg-white p-6 shadow-md shadow-slate-200/50 border border-slate-200">
+            <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-600">Ready to Transform Your Assessments?</p>
+            <h3 class="mt-2 text-xl md:text-2xl font-semibold text-slate-900 leading-snug">Stop juggling spreadsheets, manual grading, and disconnected tools.</h3>
+            <p class="mt-3 text-xs md:text-sm text-slate-600 leading-relaxed">
               Bring your entire assessment workflow into one intelligent platform built for educators, examiners, and learners alike.
             </p>
-            <p class="mt-6 text-lg font-semibold text-slate-900">No credit card required. Set up your first questionnaire in minutes.</p>
-            <blockquote class="mt-8 rounded-3xl bg-indigo-50 p-6 text-slate-700">“Questions measure knowledge. Insights build it.”</blockquote>
+            <p class="mt-4 text-xs font-semibold text-slate-900">No credit card required. Set up your first questionnaire in minutes.</p>
+            <blockquote class="mt-4 rounded-2xl bg-indigo-50 p-4 text-[11px] font-medium text-slate-700">“Questions measure knowledge. Insights build it.”</blockquote>
           </div>
         </div>
       </div>

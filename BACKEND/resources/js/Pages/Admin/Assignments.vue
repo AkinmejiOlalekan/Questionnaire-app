@@ -54,13 +54,83 @@
           </div>
 
           <form @submit.prevent="createAssignment" class="space-y-4">
-            <div>
-              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Student Profile</label>
-              <select v-model="assignmentForm.user_id" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-red-500 focus:outline-none transition duration-150">
-                <option value="" disabled>Select a student</option>
-                <option v-for="student in students" :key="student.id" :value="student.id">{{ student.first_name }} {{ student.last_name }} — {{ student.email }}</option>
-              </select>
-              <p v-if="assignmentForm.errors.user_id" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ assignmentForm.errors.user_id }}</p>
+            <!-- Selection Mode: All vs Specific -->
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-4">
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Target Audience</label>
+              </div>
+              
+              <!-- Assign to All Toggle -->
+              <div class="flex items-center gap-3 p-3.5 rounded-2xl bg-indigo-50/50 border border-indigo-100/35 select-none cursor-pointer">
+                <input 
+                  type="checkbox" 
+                  v-model="assignToAll" 
+                  id="assign_to_all_toggle"
+                  class="h-4.5 w-4.5 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-100 focus:ring-4 transition duration-150 cursor-pointer"
+                />
+                <label for="assign_to_all_toggle" class="text-xs font-bold text-indigo-900 cursor-pointer">👥 Assign to All Active Students</label>
+              </div>
+            </div>
+
+            <!-- Specific Students Selection (Search & Checkboxes) -->
+            <div v-show="!assignToAll" class="space-y-3">
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Select Student Profiles</label>
+              
+              <!-- Search Box -->
+              <div class="relative">
+                <input 
+                  type="text" 
+                  v-model="searchQuery" 
+                  placeholder="🔍 Search by name or email..." 
+                  class="block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3.5 text-xs text-slate-900 focus:border-red-500 focus:outline-none transition duration-150"
+                />
+                <button 
+                  v-if="searchQuery" 
+                  @click="searchQuery = ''" 
+                  type="button" 
+                  class="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 hover:text-slate-600 uppercase tracking-wider"
+                >
+                  Clear
+                </button>
+              </div>
+
+              <!-- Scrollable Checkbox List -->
+              <div class="border border-slate-200/85 rounded-2xl bg-slate-50/30 p-4 max-h-56 overflow-y-auto space-y-2">
+                <div v-if="filteredStudents.length === 0" class="text-center py-6 text-slate-400 text-xs font-medium">
+                  No students found matching your search.
+                </div>
+                <div 
+                  v-for="student in filteredStudents" 
+                  :key="student.id" 
+                  class="flex items-start gap-3 select-none cursor-pointer hover:bg-slate-100/50 p-1.5 rounded-xl transition duration-75"
+                >
+                  <input 
+                    type="checkbox" 
+                    :value="student.id" 
+                    v-model="assignmentForm.student_ids" 
+                    :id="'student_' + student.id"
+                    class="mt-0.5 h-4.5 w-4.5 rounded border-slate-350 text-red-650 focus:ring-red-100 focus:ring-4 transition duration-150 cursor-pointer"
+                  />
+                  <label :for="'student_' + student.id" class="text-xs font-semibold text-slate-700 cursor-pointer flex-1 leading-tight">
+                    {{ student.first_name }} {{ student.last_name }} 
+                    <span class="block text-[9px] font-medium text-slate-400 mt-1">{{ student.email }}</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">
+                <span>Selected: {{ assignmentForm.student_ids.length }} student(s)</span>
+                <button 
+                  type="button" 
+                  @click="assignmentForm.student_ids = []" 
+                  class="text-red-550 hover:underline"
+                  :disabled="assignmentForm.student_ids.length === 0"
+                >
+                  Deselect All
+                </button>
+              </div>
+              
+              <p v-if="assignmentForm.errors.student_ids" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ assignmentForm.errors.student_ids }}</p>
             </div>
 
             <div>
@@ -74,8 +144,8 @@
 
             <div class="grid gap-4 sm:grid-cols-2">
               <div>
-                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Due Date</label>
-                <input type="date" v-model="assignmentForm.due_date" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-955 focus:border-red-500 focus:outline-none transition duration-150" />
+                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Due Date & Time</label>
+                <input type="datetime-local" v-model="assignmentForm.due_date" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-955 focus:border-red-500 focus:outline-none transition duration-150" />
               </div>
               <div class="flex items-center gap-2.5 mt-6 cursor-pointer select-none">
                 <input type="checkbox" v-model="assignmentForm.is_mandatory" class="h-4.5 w-4.5 rounded border-slate-300 text-red-650 focus:ring-red-100 focus:ring-4 transition duration-150 cursor-pointer" />
@@ -126,8 +196,8 @@
               </div>
               <div class="text-left sm:text-right flex flex-col items-start sm:items-end gap-2.5 flex-shrink-0">
                 <div>
-                  <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Due Date</p>
-                  <p class="text-xs font-bold text-slate-700 font-display mt-0.5">{{ formatDate(assignment.due_date) || 'No Limit' }}</p>
+                  <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Due Date & Time</p>
+                  <p class="text-xs font-bold text-slate-700 font-display mt-0.5">{{ formatDateTime(assignment.due_date) }}</p>
                 </div>
                 <div class="flex items-center gap-2">
                   <span :class="assignment.is_mandatory ? 'bg-red-50 text-red-700 border-red-100' : 'bg-slate-100 text-slate-700 border-slate-200'" class="inline-flex rounded-full border px-2 py-0.5 text-[8px] font-extrabold uppercase tracking-wide">
@@ -145,7 +215,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { Link, useForm, router } from '@inertiajs/vue3'
 
 const props = defineProps({
@@ -155,8 +225,24 @@ const props = defineProps({
   assignments: Array,
 })
 
+const assignToAll = ref(false)
+const searchQuery = ref('')
+
+const filteredStudents = computed(() => {
+  if (!searchQuery.value) return props.students || []
+  const q = searchQuery.value.toLowerCase()
+  return (props.students || []).filter(student => {
+    return (
+      (student.first_name || '').toLowerCase().includes(q) ||
+      (student.last_name || '').toLowerCase().includes(q) ||
+      (student.email || '').toLowerCase().includes(q)
+    )
+  })
+})
+
 const assignmentForm = useForm({
-  user_id: props.students?.[0]?.id || '',
+  user_id: '',
+  student_ids: [],
   questionnaire_id: props.questionnaires?.[0]?.id || '',
   due_date: '',
   is_mandatory: false,
@@ -164,13 +250,28 @@ const assignmentForm = useForm({
 })
 
 const createAssignment = () => {
-  assignmentForm.post(route('admin.assignments.store'), {
-    preserveScroll: true,
-    onSuccess: () => {
-      assignmentForm.reset('user_id', 'questionnaire_id', 'due_date', 'is_mandatory', 'notes')
-      router.reload()
-    },
-  })
+  assignmentForm.clearErrors()
+
+  if (!assignToAll.value && assignmentForm.student_ids.length === 0) {
+    assignmentForm.setError('student_ids', 'Please select at least one student profile.')
+    return
+  }
+
+  assignmentForm
+    .transform((data) => ({
+      ...data,
+      user_id: assignToAll.value ? 'all_students' : '',
+      student_ids: assignToAll.value ? [] : data.student_ids,
+    }))
+    .post(route('admin.assignments.store'), {
+      preserveScroll: true,
+      onSuccess: () => {
+        assignmentForm.reset()
+        assignToAll.value = false
+        searchQuery.value = ''
+        router.reload()
+      },
+    })
 }
 
 const revokeAssignment = (assignmentId) => {
@@ -190,6 +291,17 @@ const formatDate = (value) => {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
+  })
+}
+
+const formatDateTime = (value) => {
+  if (!value) return 'No Limit'
+  return new Date(value).toLocaleString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   })
 }
 

@@ -111,7 +111,7 @@
                 Active Account Status
               </label>
               
-              <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-red-600 to-pink-650 hover:from-red-700 hover:to-pink-700 text-white font-bold px-6 py-3.5 text-xs shadow-md shadow-red-500/10 transition disabled:opacity-50 uppercase tracking-wider" :disabled="newUserForm.processing">
+              <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold px-6 py-3.5 text-xs shadow-md shadow-red-500/10 transition disabled:opacity-50 uppercase tracking-wider" :disabled="newUserForm.processing">
                 {{ newUserForm.processing ? 'Creating...' : 'Create Account' }}
               </button>
             </div>
@@ -224,7 +224,7 @@
 
               <div class="flex justify-end gap-3 pt-4 border-t border-slate-100 mt-4">
                 <button type="button" @click="closeEditModal" class="rounded-2xl border border-slate-200 px-5 py-3 text-xs font-bold uppercase tracking-wider text-slate-600 hover:bg-slate-100 transition duration-150">Cancel</button>
-                <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-red-600 to-pink-650 hover:from-red-700 hover:to-pink-700 text-white font-bold px-6 py-3.5 text-xs shadow-md transition disabled:opacity-50 uppercase tracking-wider" :disabled="editUserForm.processing">
+                <button type="submit" class="inline-flex items-center justify-center rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold px-6 py-3.5 text-xs shadow-md transition disabled:opacity-50 uppercase tracking-wider" :disabled="editUserForm.processing">
                   {{ editUserForm.processing ? 'Updating...' : 'Save changes' }}
                 </button>
               </div>

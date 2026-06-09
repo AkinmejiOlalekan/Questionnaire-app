@@ -144,7 +144,7 @@
                 <h4 class="text-xs font-bold text-slate-800 font-display">Flush System Caches</h4>
                 <p class="text-[10px] font-semibold text-slate-400 leading-relaxed mt-0.5 max-w-xs">Clears cached configuration files, application routes, and view files.</p>
               </div>
-              <button @click="clearCache" class="inline-flex items-center justify-center rounded-2xl bg-gradient-to-r from-red-600 to-pink-650 hover:from-red-700 hover:to-pink-700 text-white font-bold px-5 py-3 text-xs shadow-md shadow-red-500/10 transition disabled:opacity-50 uppercase tracking-wider flex-shrink-0" :disabled="settingsForm.processing">
+              <button @click="clearCache" class="inline-flex items-center justify-center rounded-2xl bg-red-600 hover:bg-red-700 text-white font-bold px-5 py-3 text-xs shadow-md shadow-red-500/10 transition disabled:opacity-50 uppercase tracking-wider flex-shrink-0" :disabled="settingsForm.processing">
                 {{ settingsForm.processing ? 'Clearing...' : 'Clear cache' }}
               </button>
             </div>

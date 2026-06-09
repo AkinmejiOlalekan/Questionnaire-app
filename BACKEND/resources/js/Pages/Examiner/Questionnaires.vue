@@ -63,6 +63,9 @@
         </div>
 
         <div class="flex gap-2.5 justify-end pt-4 border-t border-slate-100 mt-2">
+          <button @click="deleteQuestionnaire(questionnaire.id)" class="rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100/60 px-4 py-2.5 text-xs font-bold text-rose-600 transition uppercase tracking-wider">
+            Delete
+          </button>
           <Link :href="route('examiner.questionnaires.edit', questionnaire.id)" class="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition uppercase tracking-wider">
             Edit
           </Link>
@@ -76,11 +79,20 @@
 </template>
 
 <script setup>
-import { Link } from '@inertiajs/vue3'
+import { Link, router } from '@inertiajs/vue3'
 import ExaminerLayout from '@/Components/ExaminerLayout.vue'
 
 const props = defineProps({
   user: Object,
   questionnaires: Array,
 })
+
+const deleteQuestionnaire = (id) => {
+  if (!confirm('Are you sure you want to delete this questionnaire? All associated attempts and assignments will be deleted.')) {
+    return
+  }
+  router.delete(route('examiner.questionnaires.destroy', id), {
+    preserveScroll: true,
+  })
+}
 </script>

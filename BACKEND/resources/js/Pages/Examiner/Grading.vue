@@ -77,7 +77,36 @@
           </div>
 
           <form @submit.prevent="submitGrade" class="space-y-6 border-t border-slate-100 pt-6">
-            <div>
+            <div v-if="selectedAttempt.free_text_questions && selectedAttempt.free_text_questions.length > 0" class="space-y-6">
+              <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest font-display">Essay Questions Grading</h4>
+              
+              <div v-for="question in selectedAttempt.free_text_questions" :key="question.id" class="p-5 border border-slate-200/80 rounded-2xl bg-slate-50/30 space-y-3">
+                <div class="flex justify-between items-start gap-4">
+                  <span class="text-xs font-bold text-slate-900 leading-snug">{{ question.text }}</span>
+                  <span class="text-[10px] font-extrabold text-slate-500 uppercase whitespace-nowrap bg-white border border-slate-200 px-2 py-0.5 rounded-full">
+                    Max: {{ question.points }} Pts
+                  </span>
+                </div>
+                
+                <div class="bg-white border border-slate-100 rounded-xl p-3.5 text-xs text-slate-600 font-medium italic shadow-inner whitespace-pre-wrap leading-relaxed">
+                  {{ question.student_response }}
+                </div>
+                
+                <div class="flex items-center gap-3">
+                  <label class="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Award Score:</label>
+                  <input 
+                    type="number" 
+                    min="0" 
+                    :max="question.points" 
+                    step="0.1" 
+                    v-model.number="gradeForm.question_scores[question.id]" 
+                    class="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-1.5 text-xs text-slate-900 w-24 focus:border-blue-500 focus:outline-none transition duration-150" 
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div v-else>
               <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Manual Score Awarded</label>
               <input type="number" min="0" step="0.1" v-model.number="gradeForm.manual_score" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none transition duration-150" />
             </div>
@@ -115,18 +144,37 @@ const props = defineProps({
 const selectedAttempt = ref(null)
 const gradeForm = useForm({
   manual_score: 0,
-  results_published: false,
+  question_scores: {},
+  results_published: true,
 })
 
 const selectAttempt = (attempt) => {
   selectedAttempt.value = attempt
   gradeForm.reset()
   gradeForm.manual_score = attempt.manual_score || 0
-  gradeForm.results_published = attempt.results_published || false
+  gradeForm.results_published = true
+  
+  // Eagerly initialize scores object for free text questions
+  const scores = {}
+  if (attempt.free_text_questions) {
+    attempt.free_text_questions.forEach(q => {
+      scores[q.id] = 0
+    })
+  }
+  gradeForm.question_scores = scores
 }
 
 const submitGrade = () => {
   if (!selectedAttempt.value) return
+  
+  if (selectedAttempt.value.free_text_questions && selectedAttempt.value.free_text_questions.length > 0) {
+    let sum = 0
+    selectedAttempt.value.free_text_questions.forEach(q => {
+      sum += Number(gradeForm.question_scores[q.id] || 0)
+    })
+    gradeForm.manual_score = sum
+  }
+
   gradeForm.post(route('examiner.grading.score', selectedAttempt.value.id), {
     preserveScroll: true,
     onSuccess: () => {

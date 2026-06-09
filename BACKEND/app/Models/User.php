@@ -12,11 +12,28 @@ class User extends Authenticatable
     use HasApiTokens, SoftDeletes, HasFactory;
 
     protected $fillable = [
-        'username', 'email', 'password', 'first_name', 
+        'name', 'username', 'email', 'password', 'first_name', 
         'last_name', 'role_id', 'organization_id', 'is_active'
     ];
 
     protected $hidden = ['password', 'remember_token'];
+
+    protected static function boot()
+    {
+        parent::boot();
+        
+        static::creating(function ($user) {
+            if (empty($user->name)) {
+                $user->name = trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? ''));
+            }
+        });
+
+        static::updating(function ($user) {
+            if ($user->isDirty(['first_name', 'last_name'])) {
+                $user->name = trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? ''));
+            }
+        });
+    }
 
     public function role()
     {

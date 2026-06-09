@@ -131,20 +131,31 @@ Route::middleware(['web'])->group(function () {
                     $query->where('user_id', $user->id)
                           ->when($user->organization_id, function ($query) use ($user) {
                               $query->where('organization_id', $user->organization_id);
+                          })
+                          ->where(function ($q) {
+                              $q->whereNull('due_date')
+                                ->orWhere('due_date', '>', now());
                           });
                 })
+                ->with(['assignments' => function ($query) use ($user) {
+                    $query->where('user_id', $user->id);
+                }])
                 ->withCount('questions')
                 ->get()
                 ->map(function ($q) use ($user) {
                     $maxAttempts = $q->allowed_attempts ?? 1;
-                    $attemptsUsed = \App\Models\Attempt::where('user_id', $user->id)
-                        ->where('questionnaire_id', $q->id)
-                        ->count();
                     
-                    $hasSubmitted = \App\Models\Attempt::where('user_id', $user->id)
+                    $hasInProgress = \App\Models\Attempt::where('user_id', $user->id)
+                        ->where('questionnaire_id', $q->id)
+                        ->where('status', 'in_progress')
+                        ->exists();
+
+                    $completedAttemptsCount = \App\Models\Attempt::where('user_id', $user->id)
                         ->where('questionnaire_id', $q->id)
                         ->where('status', 'completed')
-                        ->exists();
+                        ->count();
+
+                    $attemptsUsed = $completedAttemptsCount + ($hasInProgress ? 1 : 0);
                     
                     $now = now();
                     if ($q->status !== 'published') {
@@ -159,6 +170,11 @@ Route::middleware(['web'])->group(function () {
                     
                     $isAvailable = $availabilityStatus === 'available';
                     
+                    $canAttempt = ($hasInProgress || ($completedAttemptsCount < $maxAttempts)) && $isAvailable;
+
+                    $assignment = $q->assignments->first();
+                    $dueDate = $assignment?->due_date;
+
                     return [
                         'id' => $q->id,
                         'title' => $q->title,
@@ -167,34 +183,123 @@ Route::middleware(['web'])->group(function () {
                         'time_limit_minutes' => $q->time_limit_minutes ?? 30,
                         'max_attempts' => $maxAttempts,
                         'attempts_used' => $attemptsUsed,
-                        'can_attempt' => !$hasSubmitted && $attemptsUsed < $maxAttempts && $isAvailable,
+                        'can_attempt' => $canAttempt,
+                        'has_in_progress' => $hasInProgress,
                         'is_available' => $isAvailable,
                         'availability_status' => $availabilityStatus,
                         'available_from' => $q->available_from,
                         'available_until' => $q->available_until,
-                        'has_attempts' => $attemptsUsed > 0,
+                        'has_attempts' => $completedAttemptsCount > 0,
+                        'due_date' => $dueDate ? $dueDate->toIso8601String() : null,
                     ];
                 });
             
             $completedAttempts = \App\Models\Attempt::where('user_id', $user->id)
                 ->where('status', 'completed')
-                ->with('questionnaire')
+                ->with(['questionnaire.questions.options'])
+                ->orderBy('completed_at', 'desc')
                 ->get();
             
+            $visibleScores = $completedAttempts->map(function ($attempt) {
+                return $attempt->results_published ? ($attempt->total_score ?? $attempt->auto_score) : null;
+            })->filter(function ($score) {
+                return !is_null($score);
+            });
+
             $stats = [
                 'total_questionnaires' => $questionnaires->count(),
                 'completed' => $completedAttempts->count(),
-                'average_score' => $completedAttempts->avg('total_score') ? round($completedAttempts->avg('total_score'), 2) : 0,
+                'average_score' => $visibleScores->count() > 0 ? round($visibleScores->average(), 2) : 0,
             ];
             
             $recentResults = $completedAttempts->take(5)->map(function ($attempt) {
+                $q = $attempt->questionnaire;
+                $showScore = $attempt->results_published;
+                
+                $questionsReview = [];
+                if ($showScore && $q) {
+                    $progressData = json_decode($attempt->progress_data, true) ?? [];
+                    $responses = $progressData['responses'] ?? [];
+                    
+                    foreach ($q->questions as $question) {
+                        $userResponse = $responses[$question->id] ?? null;
+                        $points = (float)($question->pivot->points_override ?? $question->points ?? 1);
+                        $pointsEarned = 0.0;
+                        $selectedOptionIds = [];
+                        $textResponse = '';
+                        $isCorrect = false;
+                        
+                        if ($question->type === 'single_choice' || $question->type === 'multiple_choice') {
+                            if ($userResponse && isset($userResponse['selected_options'])) {
+                                $selectedOptionIds = array_map('intval', $userResponse['selected_options']);
+                                $correctOptionIds = $question->options->where('is_correct', true)->pluck('id')->map('intval')->toArray();
+                                
+                                if ($question->type === 'single_choice') {
+                                    if (isset($selectedOptionIds[0]) && in_array($selectedOptionIds[0], $correctOptionIds, true)) {
+                                        $pointsEarned = $points;
+                                        $isCorrect = true;
+                                    }
+                                } else {
+                                    // Multiple choice
+                                    $scoringMode = $question->multiple_choice_scoring ?? 'per_option';
+                                    if ($scoringMode === 'all_or_nothing') {
+                                        sort($selectedOptionIds);
+                                        sort($correctOptionIds);
+                                        if ($selectedOptionIds === $correctOptionIds) {
+                                            $pointsEarned = $points;
+                                            $isCorrect = true;
+                                        }
+                                    } else {
+                                        $correctCount = count(array_intersect($selectedOptionIds, $correctOptionIds));
+                                        $incorrectCount = count(array_diff($selectedOptionIds, $correctOptionIds));
+                                        $totalOptions = count($correctOptionIds);
+                                        
+                                        if ($totalOptions > 0 && $incorrectCount === 0) {
+                                            $pointsEarned = ($correctCount / $totalOptions) * $points;
+                                            if (abs($pointsEarned - $points) < 0.001) {
+                                                $isCorrect = true;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } elseif ($question->type === 'free_text') {
+                            $textResponse = $userResponse['text_response'] ?? '';
+                            $pointsEarned = (float)($userResponse['manual_score'] ?? 0.0);
+                            if (abs($pointsEarned - $points) < 0.001) {
+                                $isCorrect = true;
+                            }
+                        }
+                        
+                        $questionsReview[] = [
+                            'id' => $question->id,
+                            'type' => $question->type,
+                            'text' => $question->text,
+                            'points' => $points,
+                            'points_earned' => round($pointsEarned, 2),
+                            'is_correct' => $isCorrect,
+                            'options' => $question->options->map(function ($opt) {
+                                return [
+                                    'id' => $opt->id,
+                                    'text' => $opt->text,
+                                    'is_correct' => (bool)$opt->is_correct,
+                                ];
+                            })->values()->toArray(),
+                            'selected_options' => $selectedOptionIds,
+                            'text_response' => $textResponse,
+                            'reference_answer' => $question->reference_answer ?? '',
+                        ];
+                    }
+                }
+                
                 return [
                     'id' => $attempt->id,
-                    'questionnaire_title' => $attempt->questionnaire->title ?? 'Unknown',
-                    'score' => $attempt->results_published ? round($attempt->total_score, 2) : null,
+                    'questionnaire_title' => $q->title ?? 'Unknown',
+                    'score' => $showScore ? round($attempt->total_score ?? $attempt->auto_score, 2) : null,
                     'completed_at' => $attempt->completed_at,
-                    'status' => $attempt->results_published ? ($attempt->passed ? 'passed' : 'failed') : 'pending',
-                    'results_published' => (bool)$attempt->results_published,
+                    'status' => $showScore ? ($attempt->passed ? 'passed' : 'failed') : 'pending',
+                    'results_published' => (bool)$showScore,
+                    'questions_review' => $questionsReview,
                 ];
             });
             
@@ -231,8 +336,15 @@ Route::middleware(['web'])->group(function () {
                         $query->where('user_id', $user->id)
                               ->when($user->organization_id, function ($query) use ($user) {
                                   $query->where('organization_id', $user->organization_id);
+                              })
+                              ->where(function ($q) {
+                                  $q->whereNull('due_date')
+                                    ->orWhere('due_date', '>', now());
                               });
                     })
+                    ->with(['assignments' => function ($query) use ($user) {
+                        $query->where('user_id', $user->id);
+                    }])
                     ->withCount('questions')
                     ->get()
                     ->map(function ($q) use ($user) {
@@ -265,6 +377,9 @@ Route::middleware(['web'])->group(function () {
                         
                         $canAttempt = ($hasInProgress || ($completedAttemptsCount < $maxAttempts)) && $isAvailable;
 
+                        $assignment = $q->assignments->first();
+                        $dueDate = $assignment?->due_date;
+
                         return [
                             'id' => $q->id,
                             'title' => $q->title,
@@ -280,28 +395,116 @@ Route::middleware(['web'])->group(function () {
                             'available_from' => $q->available_from,
                             'available_until' => $q->available_until,
                             'has_attempts' => $completedAttemptsCount > 0,
+                            'due_date' => $dueDate ? $dueDate->toIso8601String() : null,
                         ];
                     });
                 
                 $completedAttempts = \App\Models\Attempt::where('user_id', $user->id)
                     ->where('status', 'completed')
-                    ->with('questionnaire')
+                    ->with(['questionnaire.questions.options'])
+                    ->orderBy('completed_at', 'desc')
                     ->get();
                 
+                $visibleScores = $completedAttempts->map(function ($attempt) {
+                    return $attempt->results_published ? ($attempt->total_score ?? $attempt->auto_score) : null;
+                })->filter(function ($score) {
+                    return !is_null($score);
+                });
+
                 $stats = [
                     'total_questionnaires' => $questionnaires->count(),
                     'completed' => $completedAttempts->count(),
-                    'average_score' => $completedAttempts->avg('total_score') ? round($completedAttempts->avg('total_score'), 2) : 0,
+                    'average_score' => $visibleScores->count() > 0 ? round($visibleScores->average(), 2) : 0,
                 ];
                 
                 $recentResults = $completedAttempts->take(5)->map(function ($attempt) {
+                    $q = $attempt->questionnaire;
+                    $showScore = $attempt->results_published;
+                    
+                    $questionsReview = [];
+                    if ($showScore && $q) {
+                        $progressData = json_decode($attempt->progress_data, true) ?? [];
+                        $responses = $progressData['responses'] ?? [];
+                        
+                        foreach ($q->questions as $question) {
+                            $userResponse = $responses[$question->id] ?? null;
+                            $points = (float)($question->pivot->points_override ?? $question->points ?? 1);
+                            $pointsEarned = 0.0;
+                            $selectedOptionIds = [];
+                            $textResponse = '';
+                            $isCorrect = false;
+                            
+                            if ($question->type === 'single_choice' || $question->type === 'multiple_choice') {
+                                if ($userResponse && isset($userResponse['selected_options'])) {
+                                    $selectedOptionIds = array_map('intval', $userResponse['selected_options']);
+                                    $correctOptionIds = $question->options->where('is_correct', true)->pluck('id')->map('intval')->toArray();
+                                    
+                                    if ($question->type === 'single_choice') {
+                                        if (isset($selectedOptionIds[0]) && in_array($selectedOptionIds[0], $correctOptionIds, true)) {
+                                            $pointsEarned = $points;
+                                            $isCorrect = true;
+                                        }
+                                    } else {
+                                        // Multiple choice
+                                        $scoringMode = $question->multiple_choice_scoring ?? 'per_option';
+                                        if ($scoringMode === 'all_or_nothing') {
+                                            sort($selectedOptionIds);
+                                            sort($correctOptionIds);
+                                            if ($selectedOptionIds === $correctOptionIds) {
+                                                $pointsEarned = $points;
+                                                $isCorrect = true;
+                                            }
+                                        } else {
+                                            $correctCount = count(array_intersect($selectedOptionIds, $correctOptionIds));
+                                            $incorrectCount = count(array_diff($selectedOptionIds, $correctOptionIds));
+                                            $totalOptions = count($correctOptionIds);
+                                            
+                                            if ($totalOptions > 0 && $incorrectCount === 0) {
+                                                $pointsEarned = ($correctCount / $totalOptions) * $points;
+                                                if (abs($pointsEarned - $points) < 0.001) {
+                                                    $isCorrect = true;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } elseif ($question->type === 'free_text') {
+                                $textResponse = $userResponse['text_response'] ?? '';
+                                $pointsEarned = (float)($userResponse['manual_score'] ?? 0.0);
+                                if (abs($pointsEarned - $points) < 0.001) {
+                                    $isCorrect = true;
+                                }
+                            }
+                            
+                            $questionsReview[] = [
+                                'id' => $question->id,
+                                'type' => $question->type,
+                                'text' => $question->text,
+                                'points' => $points,
+                                'points_earned' => round($pointsEarned, 2),
+                                'is_correct' => $isCorrect,
+                                'options' => $question->options->map(function ($opt) {
+                                    return [
+                                        'id' => $opt->id,
+                                        'text' => $opt->text,
+                                        'is_correct' => (bool)$opt->is_correct,
+                                    ];
+                                })->values()->toArray(),
+                                'selected_options' => $selectedOptionIds,
+                                'text_response' => $textResponse,
+                                'reference_answer' => $question->reference_answer ?? '',
+                            ];
+                        }
+                    }
+                    
                     return [
                         'id' => $attempt->id,
-                        'questionnaire_title' => $attempt->questionnaire->title ?? 'Unknown',
-                        'score' => $attempt->results_published ? round($attempt->total_score, 2) : null,
+                        'questionnaire_title' => $q->title ?? 'Unknown',
+                        'score' => $showScore ? round($attempt->total_score ?? $attempt->auto_score, 2) : null,
                         'completed_at' => $attempt->completed_at,
-                        'status' => $attempt->results_published ? ($attempt->passed ? 'passed' : 'failed') : 'pending',
-                        'results_published' => (bool)$attempt->results_published,
+                        'status' => $showScore ? ($attempt->passed ? 'passed' : 'failed') : 'pending',
+                        'results_published' => (bool)$showScore,
+                        'questions_review' => $questionsReview,
                     ];
                 });
                 
@@ -332,8 +535,15 @@ Route::middleware(['web'])->group(function () {
                         $query->where('user_id', $user->id)
                               ->when($user->organization_id, function ($query) use ($user) {
                                   $query->where('organization_id', $user->organization_id);
+                              })
+                              ->where(function ($q) {
+                                  $q->whereNull('due_date')
+                                    ->orWhere('due_date', '>', now());
                               });
                     })
+                    ->with(['assignments' => function ($query) use ($user) {
+                        $query->where('user_id', $user->id);
+                    }])
                     ->withCount('questions')
                     ->get()
                     ->map(function ($q) use ($user) {
@@ -366,6 +576,9 @@ Route::middleware(['web'])->group(function () {
                         
                         $canAttempt = ($hasInProgress || ($completedAttemptsCount < $maxAttempts)) && $isAvailable;
 
+                        $assignment = $q->assignments->first();
+                        $dueDate = $assignment?->due_date;
+
                         return [
                             'id' => $q->id,
                             'title' => $q->title,
@@ -381,6 +594,7 @@ Route::middleware(['web'])->group(function () {
                             'available_from' => $q->available_from,
                             'available_until' => $q->available_until,
                             'has_attempts' => $completedAttemptsCount > 0,
+                            'due_date' => $dueDate ? $dueDate->toIso8601String() : null,
                         ];
                     });
                 
@@ -469,13 +683,19 @@ Route::middleware(['web'])->group(function () {
                     return $fail('You are not authorized to access this questionnaire.');
                 }
 
-                if (! \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
-                    $query->where('user_id', $user->id)
-                          ->when($user->organization_id, function ($query) use ($user) {
-                              $query->where('organization_id', $user->organization_id);
-                          });
-                })->where('id', $questionnaire->id)->exists()) {
+                $assignment = \App\Models\QuestionnaireAssignment::where('user_id', $user->id)
+                    ->where('questionnaire_id', $questionnaire->id)
+                    ->when($user->organization_id, function ($query) use ($user) {
+                        $query->where('organization_id', $user->organization_id);
+                    })
+                    ->first();
+
+                if (!$assignment) {
                     return $fail('You are not assigned to this questionnaire.');
+                }
+
+                if ($assignment->due_date && now()->gt($assignment->due_date)) {
+                    return $fail('The due date and time for this assessment has passed.');
                 }
 
                 $now = now();
@@ -534,12 +754,7 @@ Route::middleware(['web'])->group(function () {
                     return response()->json(['error' => 'Unauthorized'], 403);
                 }
 
-                if (!$attempt->questionnaire->isAvailable()) {
-                    if ($request->header('X-Inertia')) {
-                        return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not currently available.']);
-                    }
-                    return response()->json(['error' => 'This questionnaire is not currently available.'], 403);
-                }
+
                 
                 $progressData = json_decode($attempt->progress_data, true) ?? [];
                 $progressData['responses'] = $request->responses;
@@ -587,12 +802,7 @@ Route::middleware(['web'])->group(function () {
                     return response()->json(['error' => 'Unauthorized'], 403);
                 }
 
-                if (!$attempt->questionnaire->isAvailable()) {
-                    if ($request->header('X-Inertia')) {
-                        return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not currently available.']);
-                    }
-                    return response()->json(['error' => 'This questionnaire is not currently available.'], 403);
-                }
+
                 
                 // Calculate score based on responses
                 $progressData = json_decode($attempt->progress_data, true) ?? [];
@@ -677,9 +887,7 @@ Route::middleware(['web'])->group(function () {
                     return redirect()->route('student.dashboard')->withErrors(['error' => 'This attempt is no longer active.']);
                 }
 
-                if (!$attempt->questionnaire->isAvailable()) {
-                    return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not currently available.']);
-                }
+
                 
                 $userData = [
                     'id' => $user->id,
@@ -747,17 +955,97 @@ Route::middleware(['web'])->group(function () {
                 
                 $completedAttempts = \App\Models\Attempt::where('user_id', $user->id)
                     ->where('status', 'completed')
-                    ->with('questionnaire')
+                    ->with(['questionnaire.questions.options'])
                     ->orderBy('completed_at', 'desc')
                     ->get()
                     ->map(function ($attempt) {
+                        $q = $attempt->questionnaire;
+                        $showScore = $attempt->results_published;
+                        
+                        $questionsReview = [];
+                        if ($showScore && $q) {
+                            $progressData = json_decode($attempt->progress_data, true) ?? [];
+                            $responses = $progressData['responses'] ?? [];
+                            
+                            foreach ($q->questions as $question) {
+                                $userResponse = $responses[$question->id] ?? null;
+                                $points = (float)($question->pivot->points_override ?? $question->points ?? 1);
+                                $pointsEarned = 0.0;
+                                $selectedOptionIds = [];
+                                $textResponse = '';
+                                $isCorrect = false;
+                                
+                                if ($question->type === 'single_choice' || $question->type === 'multiple_choice') {
+                                    if ($userResponse && isset($userResponse['selected_options'])) {
+                                        $selectedOptionIds = array_map('intval', $userResponse['selected_options']);
+                                        $correctOptionIds = $question->options->where('is_correct', true)->pluck('id')->map('intval')->toArray();
+                                        
+                                        if ($question->type === 'single_choice') {
+                                            if (isset($selectedOptionIds[0]) && in_array($selectedOptionIds[0], $correctOptionIds, true)) {
+                                                $pointsEarned = $points;
+                                                $isCorrect = true;
+                                            }
+                                        } else {
+                                            // Multiple choice
+                                            $scoringMode = $question->multiple_choice_scoring ?? 'per_option';
+                                            if ($scoringMode === 'all_or_nothing') {
+                                                sort($selectedOptionIds);
+                                                sort($correctOptionIds);
+                                                if ($selectedOptionIds === $correctOptionIds) {
+                                                    $pointsEarned = $points;
+                                                    $isCorrect = true;
+                                                }
+                                            } else {
+                                                $correctCount = count(array_intersect($selectedOptionIds, $correctOptionIds));
+                                                $incorrectCount = count(array_diff($selectedOptionIds, $correctOptionIds));
+                                                $totalOptions = count($correctOptionIds);
+                                                
+                                                if ($totalOptions > 0 && $incorrectCount === 0) {
+                                                    $pointsEarned = ($correctCount / $totalOptions) * $points;
+                                                    if (abs($pointsEarned - $points) < 0.001) {
+                                                        $isCorrect = true;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } elseif ($question->type === 'free_text') {
+                                    $textResponse = $userResponse['text_response'] ?? '';
+                                    $pointsEarned = (float)($userResponse['manual_score'] ?? 0.0);
+                                    if (abs($pointsEarned - $points) < 0.001) {
+                                        $isCorrect = true;
+                                    }
+                                }
+                                
+                                $questionsReview[] = [
+                                    'id' => $question->id,
+                                    'type' => $question->type,
+                                    'text' => $question->text,
+                                    'points' => $points,
+                                    'points_earned' => round($pointsEarned, 2),
+                                    'is_correct' => $isCorrect,
+                                    'options' => $question->options->map(function ($opt) {
+                                        return [
+                                            'id' => $opt->id,
+                                            'text' => $opt->text,
+                                            'is_correct' => (bool)$opt->is_correct,
+                                        ];
+                                    })->values()->toArray(),
+                                    'selected_options' => $selectedOptionIds,
+                                    'text_response' => $textResponse,
+                                    'reference_answer' => $question->reference_answer ?? '',
+                                ];
+                            }
+                        }
+                        
                         return [
                             'id' => $attempt->id,
-                            'questionnaire_title' => $attempt->questionnaire->title,
-                            'score' => $attempt->results_published ? round($attempt->total_score, 2) : null,
-                            'passed' => $attempt->results_published ? $attempt->passed : null,
+                            'questionnaire_title' => $q->title ?? 'Unknown',
+                            'score' => $showScore ? round($attempt->total_score ?? $attempt->auto_score, 2) : null,
+                            'passed' => $showScore ? $attempt->passed : null,
                             'completed_at' => $attempt->completed_at,
-                            'results_published' => (bool)$attempt->results_published,
+                            'results_published' => (bool)$showScore,
+                            'questions_review' => $questionsReview,
                         ];
                     });
                 
@@ -999,8 +1287,29 @@ Route::middleware(['web'])->group(function () {
                     'allowed_attempts' => $request->allowed_attempts ?? 1,
                 ]);
 
+                // Sync assignments' due_date with the new available_until
+                $questionnaire->assignments()->update([
+                    'due_date' => $request->available_until ? \Carbon\Carbon::parse($request->available_until) : null
+                ]);
+
                 return redirect()->route('examiner.questionnaires')->with('success', 'Questionnaire updated successfully.');
-            })->name('examiner.questionnaires.update');
+            })->name('questionnaires.update');
+
+            Route::delete('/questionnaires/{id}', function ($id) {
+                $user = auth()->user();
+                $questionnaire = \App\Models\Questionnaire::findOrFail($id);
+
+                if ((int)$questionnaire->created_by !== (int)$user->id && !$user->isAdministrator()) {
+                    abort(404);
+                }
+
+                // Delete associated assignments and attempts to clean up correctly
+                $questionnaire->assignments()->delete();
+                $questionnaire->attempts()->delete();
+                $questionnaire->delete();
+
+                return redirect()->route('examiner.questionnaires')->with('success', 'Questionnaire deleted successfully.');
+            })->name('questionnaires.destroy');
 
             Route::post('/questionnaires', function (Request $request) {
                 $user = auth()->user();
@@ -1634,15 +1943,22 @@ Route::middleware(['web'])->group(function () {
 
             Route::post('/grading/{attempt}/score', function (Request $request, \App\Models\Attempt $attempt) {
                 $request->validate([
-                    'manual_score' => 'required|numeric|min:0',
+                    'manual_score' => 'nullable|numeric|min:0',
+                    'question_scores' => 'nullable|array',
+                    'question_scores.*' => 'required|numeric|min:0',
                     'results_published' => 'boolean',
                 ]);
 
+                if ($request->has('question_scores')) {
+                    $manualScorePoints = (float)array_sum($request->question_scores);
+                } else {
+                    $manualScorePoints = (float)($request->manual_score ?? 0);
+                }
+                
                 $maxPossible = (float)$attempt->max_possible_score;
                 $autoScorePercentage = (float)$attempt->auto_score;
                 
                 $rawAutoPoints = ($autoScorePercentage / 100) * $maxPossible;
-                $manualScorePoints = (float)$request->manual_score;
                 
                 $totalPoints = $rawAutoPoints + $manualScorePoints;
                 
@@ -1651,11 +1967,23 @@ Route::middleware(['web'])->group(function () {
                 
                 $passed = $finalPercentage >= ($attempt->questionnaire->passing_score ?? 50);
 
+                // Update progress_data to save the manual scores awarded
+                $progressData = json_decode($attempt->progress_data, true) ?? [];
+                if ($request->has('question_scores') && isset($progressData['responses'])) {
+                    foreach ($request->question_scores as $qId => $score) {
+                        if (isset($progressData['responses'][$qId])) {
+                            $progressData['responses'][$qId]['manual_score'] = $score;
+                            $progressData['responses'][$qId]['is_graded'] = true;
+                        }
+                    }
+                }
+
                 $attempt->update([
                     'manual_score' => $manualScorePoints,
                     'total_score' => $finalPercentage,
                     'passed' => $passed,
-                    'results_published' => $request->boolean('results_published'),
+                    'results_published' => true,
+                    'progress_data' => json_encode($progressData),
                 ]);
 
                 return redirect()->route('examiner.grading')->with('success', 'Submission graded successfully.');
@@ -1678,8 +2006,42 @@ Route::middleware(['web'])->group(function () {
                     })
                     ->where('status', 'completed')
                     ->whereNull('total_score')
-                    ->with('user', 'questionnaire')
-                    ->get();
+                    ->with('user', 'questionnaire.questions')
+                    ->get()
+                    ->map(function ($attempt) {
+                        $progress = json_decode($attempt->progress_data, true) ?? [];
+                        $responses = $progress['responses'] ?? [];
+                        
+                        $freeTextQuestions = $attempt->questionnaire->questions
+                            ->where('type', 'free_text')
+                            ->map(function ($q) use ($responses) {
+                                $response = $responses[$q->id] ?? null;
+                                return [
+                                    'id' => $q->id,
+                                    'text' => $q->text,
+                                    'points' => (float)($q->pivot->points_override ?? $q->points),
+                                    'student_response' => $response['text_response'] ?? 'No answer provided.',
+                                ];
+                            })->values();
+
+                        return [
+                            'id' => $attempt->id,
+                            'attempt_number' => $attempt->attempt_number,
+                            'completed_at' => $attempt->completed_at,
+                            'auto_score' => $attempt->auto_score,
+                            'max_possible_score' => $attempt->max_possible_score,
+                            'user' => [
+                                'first_name' => $attempt->user->first_name,
+                                'last_name' => $attempt->user->last_name,
+                                'email' => $attempt->user->email,
+                            ],
+                            'questionnaire' => [
+                                'id' => $attempt->questionnaire->id,
+                                'title' => $attempt->questionnaire->title,
+                            ],
+                            'free_text_questions' => $freeTextQuestions,
+                        ];
+                    });
                 
                 return Inertia::render('Examiner/Grading', [
                     'user' => $userData,
@@ -1951,45 +2313,94 @@ Route::middleware(['web'])->group(function () {
             })->name('assignments');
 
             Route::post('/assignments', function (Request $request) {
-                $request->validate([
-                    'user_id' => 'required|exists:users,id',
-                    'questionnaire_id' => 'required|exists:questionnaires,id',
-                    'due_date' => 'nullable|date',
-                    'is_mandatory' => 'boolean',
-                    'notes' => 'nullable|string|max:1000',
-                ]);
-
-                $student = User::findOrFail($request->user_id);
-                $questionnaire = Questionnaire::findOrFail($request->questionnaire_id);
                 $assigner = auth()->user();
+                $questionnaire = Questionnaire::findOrFail($request->questionnaire_id);
 
-                if ($assigner->organization_id && ($student->organization_id !== $assigner->organization_id || $questionnaire->organization_id !== $assigner->organization_id)) {
+                if ($assigner->organization_id && $questionnaire->organization_id !== $assigner->organization_id) {
                     return redirect()->route('admin.assignments')->withErrors(['message' => 'You can only assign questionnaires within your own organization.']);
                 }
 
-                $exists = DB::table('questionnaire_assignments')
-                    ->where('user_id', $request->user_id)
-                    ->where('questionnaire_id', $request->questionnaire_id)
-                    ->exists();
+                $studentIds = [];
 
-                if ($exists) {
-                    return redirect()->route('admin.assignments')->with('success', 'This questionnaire is already assigned to the selected student.');
+                // 1. If 'all_students' is selected via user_id or in student_ids array
+                if ($request->user_id === 'all_students' || (is_array($request->student_ids) && in_array('all_students', $request->student_ids))) {
+                    $request->validate([
+                        'questionnaire_id' => 'required|exists:questionnaires,id',
+                        'due_date' => 'nullable|date',
+                        'is_mandatory' => 'boolean',
+                        'notes' => 'nullable|string|max:1000',
+                    ]);
+
+                    $studentsQuery = User::whereHas('role', function ($q) {
+                        $q->where('slug', 'student');
+                    })->where('is_active', true);
+
+                    if ($assigner->organization_id) {
+                        $studentsQuery->where('organization_id', $assigner->organization_id);
+                    }
+
+                    $studentIds = $studentsQuery->pluck('id')->toArray();
+                } 
+                // 2. If an array of student_ids is passed
+                elseif ($request->has('student_ids') && is_array($request->student_ids)) {
+                    $request->validate([
+                        'student_ids' => 'required|array',
+                        'student_ids.*' => 'exists:users,id',
+                        'questionnaire_id' => 'required|exists:questionnaires,id',
+                        'due_date' => 'nullable|date',
+                        'is_mandatory' => 'boolean',
+                        'notes' => 'nullable|string|max:1000',
+                    ]);
+                    $studentIds = $request->student_ids;
+                }
+                // 3. Fallback to single user_id for backward compatibility and tests
+                else {
+                    $request->validate([
+                        'user_id' => 'required|exists:users,id',
+                        'questionnaire_id' => 'required|exists:questionnaires,id',
+                        'due_date' => 'nullable|date',
+                        'is_mandatory' => 'boolean',
+                        'notes' => 'nullable|string|max:1000',
+                    ]);
+                    $studentIds = [$request->user_id];
                 }
 
-                DB::table('questionnaire_assignments')->insert([
-                    'questionnaire_id' => $request->questionnaire_id,
-                    'user_id' => $request->user_id,
-                    'assigned_by' => $assigner->id,
-                    'organization_id' => $questionnaire->organization_id ?? $assigner->organization_id,
-                    'assigned_at' => now(),
-                    'due_date' => $request->due_date,
-                    'is_mandatory' => $request->boolean('is_mandatory'),
-                    'notes' => $request->notes,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
+                if (empty($studentIds)) {
+                    return redirect()->route('admin.assignments')->withErrors(['message' => 'Please select at least one student.']);
+                }
 
-                return redirect()->route('admin.assignments')->with('success', 'Questionnaire successfully assigned.');
+                $assignedCount = 0;
+                foreach ($studentIds as $studentId) {
+                    $student = User::find($studentId);
+                    if (!$student) continue;
+
+                    if ($assigner->organization_id && $student->organization_id !== $assigner->organization_id) {
+                        continue; // skip if scoped organization check fails
+                    }
+
+                    $exists = DB::table('questionnaire_assignments')
+                        ->where('user_id', $studentId)
+                        ->where('questionnaire_id', $request->questionnaire_id)
+                        ->exists();
+
+                    if (!$exists) {
+                        DB::table('questionnaire_assignments')->insert([
+                            'questionnaire_id' => $request->questionnaire_id,
+                            'user_id' => $studentId,
+                            'assigned_by' => $assigner->id,
+                            'organization_id' => $questionnaire->organization_id ?? $assigner->organization_id,
+                            'assigned_at' => now(),
+                            'due_date' => $request->due_date ? \Carbon\Carbon::parse($request->due_date) : null,
+                            'is_mandatory' => $request->boolean('is_mandatory'),
+                            'notes' => $request->notes,
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                        $assignedCount++;
+                    }
+                }
+
+                return redirect()->route('admin.assignments')->with('success', "Questionnaire successfully assigned to {$assignedCount} student(s).");
             })->name('assignments.store');
 
             Route::post('/assignments/{assignment}/revoke', function ($assignment) {
