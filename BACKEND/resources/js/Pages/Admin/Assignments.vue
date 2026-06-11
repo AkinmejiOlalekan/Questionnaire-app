@@ -227,8 +227,18 @@
             <div>
               <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Questionnaire Pool</label>
               <select v-model="assignmentForm.questionnaire_id" class="mt-2 block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 focus:border-red-500 focus:outline-none transition duration-150">
-                <option value="" disabled>Select a questionnaire</option>
-                <option v-for="questionnaire in questionnaires" :key="questionnaire.id" :value="questionnaire.id">{{ questionnaire.title }}</option>
+                <option value="" disabled>
+                  {{ 
+                    filteredQuestionnaires.length === 0 
+                      ? (assignmentForm.assignment_mode === 'organization' && assignmentForm.organization_ids.length === 0
+                          ? 'Select target organization(s) first'
+                          : (assignmentForm.assignment_mode === 'individual' && assignmentForm.student_ids.length === 0
+                              ? 'Select target student(s) first'
+                              : 'No questionnaires available for selected organization(s)'))
+                      : 'Select a questionnaire'
+                  }}
+                </option>
+                <option v-for="questionnaire in filteredQuestionnaires" :key="questionnaire.id" :value="questionnaire.id">{{ questionnaire.title }}</option>
               </select>
               <p v-if="assignmentForm.errors.questionnaire_id" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ assignmentForm.errors.questionnaire_id }}</p>
             </div>
@@ -306,7 +316,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { Link, useForm, router } from '@inertiajs/vue3'
 
 const props = defineProps({
@@ -350,6 +360,46 @@ const assignmentForm = useForm({
   is_mandatory: false,
   notes: '',
 })
+
+const filteredQuestionnaires = computed(() => {
+  if (assignmentForm.assignment_mode === 'organization') {
+    if (!assignmentForm.organization_ids || assignmentForm.organization_ids.length === 0) {
+      return []
+    }
+    return (props.questionnaires || []).filter(q => 
+      q.organization_id && assignmentForm.organization_ids.includes(q.organization_id)
+    )
+  } else if (assignmentForm.assignment_mode === 'individual') {
+    if (!assignmentForm.student_ids || assignmentForm.student_ids.length === 0) {
+      return []
+    }
+    const selectedStudents = (props.students || []).filter(s => 
+      assignmentForm.student_ids.includes(s.id)
+    )
+    const orgIds = selectedStudents.map(s => s.organization_id).filter(Boolean)
+    const uniqueOrgIds = [...new Set(orgIds)]
+    
+    if (uniqueOrgIds.length === 0) {
+      return []
+    }
+    
+    return (props.questionnaires || []).filter(q => 
+      q.organization_id && uniqueOrgIds.includes(q.organization_id)
+    )
+  }
+  return props.questionnaires || []
+})
+
+watch(filteredQuestionnaires, (newQuestionnaires) => {
+  if (!newQuestionnaires || newQuestionnaires.length === 0) {
+    assignmentForm.questionnaire_id = ''
+  } else {
+    const exists = newQuestionnaires.some(q => q.id === assignmentForm.questionnaire_id)
+    if (!exists) {
+      assignmentForm.questionnaire_id = ''
+    }
+  }
+}, { immediate: true })
 
 const createAssignment = () => {
   assignmentForm.clearErrors()

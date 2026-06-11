@@ -549,9 +549,45 @@ class StudentTestTakingTest extends TestCase
         );
 
         // Student starts a new attempt successfully (returns 302 to take-test route)
-        $response = $this->actingAs($this->student)->postJson('/student/attempts/start', [
+        $response = $this->actingAs($this->student, 'sanctum')->postJson('/student/attempts/start', [
             'questionnaire_id' => $this->questionnaire->id,
         ]);
         $response->assertStatus(302);
+    }
+
+    public function test_cannot_take_rescheduled_questionnaire_via_old_attempt_or_outside_timeframe()
+    {
+        // 1. Create attempt
+        $attempt = Attempt::create([
+            'questionnaire_id' => $this->questionnaire->id,
+            'user_id' => $this->student->id,
+            'attempt_number' => 1,
+            'status' => 'in_progress',
+            'started_at' => now(),
+        ]);
+        
+        // 2. Change available_from to the future (rescheduling it)
+        $this->questionnaire->update([
+            'available_from' => now()->addDay(),
+            'available_until' => now()->addDays(2),
+        ]);
+        
+        // 3. Attempting to take/resume the old attempt should redirect with error
+        $response = $this->actingAs($this->student)
+            ->get("/student/take/{$attempt->id}");
+        $response->assertRedirect('/student/dashboard');
+        $response->assertSessionHasErrors(['error']);
+        
+        // 4. Change available_from back but expired, so it is in the past
+        $this->questionnaire->update([
+            'available_from' => now()->subDays(3),
+            'available_until' => now()->subDays(2),
+        ]);
+        
+        // Attempting to resume should redirect with error
+        $response = $this->actingAs($this->student)
+            ->get("/student/take/{$attempt->id}");
+        $response->assertRedirect('/student/dashboard');
+        $response->assertSessionHasErrors(['error']);
     }
 }

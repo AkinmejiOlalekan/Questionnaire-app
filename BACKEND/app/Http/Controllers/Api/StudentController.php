@@ -28,7 +28,10 @@ class StudentController extends Controller
             $query->where('user_id', $user->id);
         })
         ->when($user->organization_id, function ($query) use ($user) {
-            $query->where('organization_id', $user->organization_id);
+            $query->where(function ($q) use ($user) {
+                $q->where('organization_id', $user->organization_id)
+                  ->orWhereNull('organization_id');
+            });
         })
         ->where('status', 'published')
         ->with(['attempts' => function ($query) use ($user) {
@@ -63,7 +66,7 @@ class StudentController extends Controller
         $user = auth()->user();
         $questionnaire = Questionnaire::findOrFail($request->questionnaire_id);
 
-        if ($user->organization_id && $questionnaire->organization_id !== $user->organization_id) {
+        if ($user->organization_id && $questionnaire->organization_id !== null && (int)$questionnaire->organization_id !== (int)$user->organization_id) {
             return response()->json(['message' => 'You are not authorized to access this questionnaire'], 403);
         }
 

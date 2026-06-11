@@ -96,7 +96,7 @@ Route::middleware(['web'])->group(function () {
                 // Examiner Dashboard Data
                 $stats = [
                     'total_questionnaires' => \App\Models\Questionnaire::where('created_by', $user->id)->count(),
-                    'total_questions' => \App\Models\Question::count(),
+                    'total_questions' => \App\Models\Question::where('created_by', $user->id)->count(),
                     'pending_grading' => \App\Models\Attempt::whereHas('questionnaire', function($q) use ($user) {
                         $q->where('created_by', $user->id);
                     })->where('status', 'completed')->whereNull('total_score')->count(),
@@ -130,7 +130,13 @@ Route::middleware(['web'])->group(function () {
             }
 
             // Student Dashboard Data
-            $questionnaires = \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
+            $questionnaires = \App\Models\Questionnaire::when($user->organization_id, function ($query) use ($user) {
+                    $query->where(function ($q) use ($user) {
+                        $q->where('organization_id', $user->organization_id)
+                          ->orWhereNull('organization_id');
+                    });
+                })
+                ->whereHas('assignments', function ($query) use ($user) {
                     $query->where('user_id', $user->id)
                           ->where(function ($q) {
                               $q->whereNull('due_date')
@@ -337,7 +343,13 @@ Route::middleware(['web'])->group(function () {
                 ];
                 
                 // Fetch questionnaires assigned to the student
-                $questionnaires = \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
+                $questionnaires = \App\Models\Questionnaire::when($user->organization_id, function ($query) use ($user) {
+                        $query->where(function ($q) use ($user) {
+                            $q->where('organization_id', $user->organization_id)
+                                  ->orWhereNull('organization_id');
+                        });
+                    })
+                    ->whereHas('assignments', function ($query) use ($user) {
                         $query->where('user_id', $user->id)
                               ->where(function ($q) {
                                   $q->whereNull('due_date')
@@ -538,7 +550,13 @@ Route::middleware(['web'])->group(function () {
                 ];
                 
                 // Fetch questionnaires assigned to the student
-                $questionnaires = \App\Models\Questionnaire::whereHas('assignments', function ($query) use ($user) {
+                $questionnaires = \App\Models\Questionnaire::when($user->organization_id, function ($query) use ($user) {
+                        $query->where(function ($q) use ($user) {
+                            $q->where('organization_id', $user->organization_id)
+                                  ->orWhereNull('organization_id');
+                        });
+                    })
+                    ->whereHas('assignments', function ($query) use ($user) {
                         $query->where('user_id', $user->id)
                               ->where(function ($q) {
                                   $q->whereNull('due_date')
@@ -686,6 +704,10 @@ Route::middleware(['web'])->group(function () {
 
                 if (!$questionnaire) {
                     return $fail('The selected questionnaire was not found.');
+                }
+
+                if ($questionnaire->organization_id !== null && $user->organization_id !== null && (int)$questionnaire->organization_id !== (int)$user->organization_id) {
+                    return $fail('You do not have permission to access this questionnaire.');
                 }
 
                 $assignment = \App\Models\QuestionnaireAssignment::where('user_id', $user->id)
@@ -903,6 +925,30 @@ Route::middleware(['web'])->group(function () {
                     return redirect()->route('student.dashboard')->withErrors(['error' => 'This attempt is no longer active.']);
                 }
 
+                $q = $attempt->questionnaire;
+                if ($q && $q->organization_id !== null && $user->organization_id !== null && (int)$q->organization_id !== (int)$user->organization_id) {
+                    return redirect()->route('student.dashboard')->withErrors(['error' => 'Unauthorized access']);
+                }
+                $now = now();
+                if ($q) {
+                    if ($q->available_from && $now->lt($q->available_from)) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is not yet available.']);
+                    }
+                    if ($q->available_until && $now->gt($q->available_until)) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'This questionnaire is no longer available.']);
+                    }
+                    if ($attempt->created_at && $q->available_from && $attempt->created_at->lt($q->available_from)) {
+                        return redirect()->route('student.dashboard')->withErrors(['error' => 'This attempt is invalid as the quiz timeframe has been reset.']);
+                    }
+                }
+
+                $assignment = \App\Models\QuestionnaireAssignment::where('user_id', $user->id)
+                    ->where('questionnaire_id', $attempt->questionnaire_id)
+                    ->first();
+                if ($assignment && $assignment->due_date && $now->gt($assignment->due_date)) {
+                    return redirect()->route('student.dashboard')->withErrors(['error' => 'The due date and time for this assessment has passed.']);
+                }
+
 
                 
                 $userData = [
@@ -1102,36 +1148,20 @@ Route::middleware(['web'])->group(function () {
                         });
                     }
                 } else {
-                    $questionnairesQuery->where(function ($query) use ($user) {
-                        $query->where('created_by', $user->id)
-                              ->orWhereNull('organization_id');
-                        if ($user->organization_id) {
-                            $query->orWhere('organization_id', $user->organization_id);
-                        }
-                    });
+                    $questionnairesQuery->where('created_by', $user->id);
                     $pendingGradingQuery->whereHas('questionnaire', function($q) use ($user) {
-                        $q->where(function ($query) use ($user) {
-                            $query->where('created_by', $user->id)
-                                  ->orWhereNull('organization_id');
-                            if ($user->organization_id) {
-                                $query->orWhere('organization_id', $user->organization_id);
-                            }
-                        });
+                        $q->where('created_by', $user->id);
                     });
                     $recentActivitiesQuery->whereHas('questionnaire', function($q) use ($user) {
-                        $q->where(function ($query) use ($user) {
-                            $query->where('created_by', $user->id)
-                                  ->orWhereNull('organization_id');
-                            if ($user->organization_id) {
-                                $query->orWhere('organization_id', $user->organization_id);
-                            }
-                        });
+                        $q->where('created_by', $user->id);
                     });
                 }
                 
                 $stats = [
                     'total_questionnaires' => $questionnairesQuery->count(),
-                    'total_questions' => \App\Models\Question::count(),
+                    'total_questions' => $user->isAdministrator() 
+                        ? \App\Models\Question::count() 
+                        : \App\Models\Question::where('created_by', $user->id)->count(),
                     'pending_grading' => $pendingGradingQuery->count(),
                     'active_students' => \App\Models\User::whereHas('role', function($q) {
                         $q->where('slug', 'student');
@@ -1174,13 +1204,7 @@ Route::middleware(['web'])->group(function () {
                         $questionnairesQuery->where('organization_id', $user->organization_id);
                     }
                 } else {
-                    $questionnairesQuery->where(function ($query) use ($user) {
-                        $query->where('created_by', $user->id)
-                              ->orWhereNull('organization_id');
-                        if ($user->organization_id) {
-                            $query->orWhere('organization_id', $user->organization_id);
-                        }
-                    });
+                    $questionnairesQuery->where('created_by', $user->id);
                 }
                 
                 $questionnaires = $questionnairesQuery->get();
@@ -1203,58 +1227,63 @@ Route::middleware(['web'])->group(function () {
                     'role' => $user->role->slug ?? 'examiner',
                 ];
                 
-                // Get all questions with their questionnaires
-                $allQuestions = \App\Models\Question::with('questionnaires')->get();
+                // Get filtered questions with options and questionnaires
+                $questionsQuery = \App\Models\Question::with(['questionnaires', 'options']);
                 
-                $questionsList = [];
-                $importedQuestionnaireIds = [];
-                
-                foreach ($allQuestions as $question) {
-                    $belongsToImported = false;
-                    $importedQuestionnaire = null;
-                    
-                    foreach ($question->questionnaires as $questionnaire) {
-                        if ($questionnaire->is_imported) {
-                            $belongsToImported = true;
-                            $importedQuestionnaire = $questionnaire;
-                            break;
-                        }
+                if ($user->isAdministrator()) {
+                    if ($user->organization_id) {
+                        $questionsQuery->where(function ($query) use ($user) {
+                            $query->where('created_by', $user->id)
+                                  ->orWhereHas('questionnaires', function ($q) use ($user) {
+                                      $q->where('organization_id', $user->organization_id);
+                                  });
+                        });
                     }
-                    
-                    if ($belongsToImported && $importedQuestionnaire) {
-                        $qId = $importedQuestionnaire->id;
-                        if (!in_array($qId, $importedQuestionnaireIds)) {
-                            $importedQuestionnaireIds[] = $qId;
-                            
-                            $qCount = $importedQuestionnaire->questions()->count();
-                            $qPoints = $importedQuestionnaire->questions()->sum('points');
-                            
-                            $questionsList[] = [
-                                'id' => 'imported-' . $importedQuestionnaire->id,
-                                'text' => $importedQuestionnaire->title,
-                                'type' => 'imported_pool',
-                                'points' => (float)$qPoints,
-                                'is_active' => true,
-                                'is_imported_group' => true,
-                                'question_count' => $qCount,
-                            ];
-                        }
-                    } else {
-                        $questionsList[] = [
-                            'id' => $question->id,
-                            'text' => $question->text,
-                            'type' => $question->type,
-                            'points' => (float)$question->points,
-                            'is_active' => $question->is_active,
-                            'is_imported_group' => false,
-                            'question_count' => 1,
-                        ];
-                    }
+                } else {
+                    $questionsQuery->where('created_by', $user->id);
                 }
+                
+                $questions = $questionsQuery->orderBy('id', 'desc')->get()->map(function ($question) {
+                    return [
+                        'id' => $question->id,
+                        'text' => $question->text,
+                        'type' => $question->type,
+                        'points' => (float)$question->points,
+                        'is_active' => $question->is_active,
+                        'reference_answer' => $question->reference_answer,
+                        'min_words' => $question->min_words,
+                        'max_words' => $question->max_words,
+                        'questionnaires' => $question->questionnaires->map(function ($q) {
+                            return [
+                                'id' => $q->id,
+                                'title' => $q->title,
+                            ];
+                        })->values()->toArray(),
+                        'options' => $question->options->map(function ($opt) {
+                            return [
+                                'id' => $opt->id,
+                                'text' => $opt->text,
+                                'is_correct' => (bool)$opt->is_correct,
+                            ];
+                        })->values()->toArray(),
+                    ];
+                });
+                
+                // Get questionnaires list for dropdown filtering
+                $questionnairesQuery = \App\Models\Questionnaire::query();
+                if ($user->isAdministrator()) {
+                    if ($user->organization_id) {
+                        $questionnairesQuery->where('organization_id', $user->organization_id);
+                    }
+                } else {
+                    $questionnairesQuery->where('created_by', $user->id);
+                }
+                $questionnairesList = $questionnairesQuery->orderBy('title')->get(['id', 'title']);
                 
                 return Inertia::render('Examiner/Questions', [
                     'user' => $userData,
-                    'questions' => $questionsList,
+                    'questions' => $questions,
+                    'questionnaires' => $questionnairesList,
                     'success' => session('success'),
                 ]);
             })->name('questions');
@@ -1281,11 +1310,9 @@ Route::middleware(['web'])->group(function () {
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::with('questions.options')->findOrFail($id);
 
-                // Only the creator, administrators, or organization members/global template users can view this page
+                // Only the creator or administrators can view this page
                 $canAccess = (int)$questionnaire->created_by === (int)$user->id 
-                    || $user->isAdministrator()
-                    || $questionnaire->organization_id === null
-                    || ($user->organization_id && (int)$questionnaire->organization_id === (int)$user->organization_id);
+                    || $user->isAdministrator();
 
                 if (!$canAccess) {
                     abort(404);
@@ -1307,9 +1334,7 @@ Route::middleware(['web'])->group(function () {
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::with('questions.options')->findOrFail($id);
                 $canAccess = (int)$questionnaire->created_by === (int)$user->id 
-                    || $user->isAdministrator()
-                    || $questionnaire->organization_id === null
-                    || ($user->organization_id && (int)$questionnaire->organization_id === (int)$user->organization_id);
+                    || $user->isAdministrator();
 
                 if (!$canAccess) {
                     abort(404);
@@ -1332,9 +1357,7 @@ Route::middleware(['web'])->group(function () {
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::findOrFail($id);
                 $canAccess = (int)$questionnaire->created_by === (int)$user->id 
-                    || $user->isAdministrator()
-                    || $questionnaire->organization_id === null
-                    || ($user->organization_id && (int)$questionnaire->organization_id === (int)$user->organization_id);
+                    || $user->isAdministrator();
 
                 if (!$canAccess) {
                     abort(404);
@@ -1377,9 +1400,7 @@ Route::middleware(['web'])->group(function () {
                 $questionnaire = \App\Models\Questionnaire::findOrFail($id);
 
                 $canDelete = (int)$questionnaire->created_by === (int)$user->id 
-                    || $user->isAdministrator()
-                    || $questionnaire->organization_id === null
-                    || ($user->organization_id && (int)$questionnaire->organization_id === (int)$user->organization_id);
+                    || $user->isAdministrator();
 
                 if (!$canDelete) {
                     abort(404);
@@ -2024,6 +2045,11 @@ Route::middleware(['web'])->group(function () {
             })->name('questions.import.store');
 
             Route::post('/grading/{attempt}/score', function (Request $request, \App\Models\Attempt $attempt) {
+                $user = auth()->user();
+                if (!$user->isAdministrator() && (int)$attempt->questionnaire?->created_by !== (int)$user->id) {
+                    abort(404);
+                }
+
                 $request->validate([
                     'manual_score' => 'nullable|numeric|min:0',
                     'question_scores' => 'nullable|array',
@@ -2095,13 +2121,7 @@ Route::middleware(['web'])->group(function () {
                     }
                 } else {
                     $pendingGradingQuery->whereHas('questionnaire', function($q) use ($user) {
-                        $q->where(function ($query) use ($user) {
-                            $query->where('created_by', $user->id)
-                                  ->orWhereNull('organization_id');
-                            if ($user->organization_id) {
-                                $query->orWhere('organization_id', $user->organization_id);
-                            }
-                        });
+                        $q->where('created_by', $user->id);
                     });
                 }
 
@@ -2172,13 +2192,7 @@ Route::middleware(['web'])->group(function () {
                     }
                 } else {
                     $reportsQuery->whereHas('questionnaire', function($q) use ($user) {
-                        $q->where(function ($query) use ($user) {
-                            $query->where('created_by', $user->id)
-                                  ->orWhereNull('organization_id');
-                            if ($user->organization_id) {
-                                $query->orWhere('organization_id', $user->organization_id);
-                            }
-                        });
+                        $q->where('created_by', $user->id);
                     });
                 }
 
@@ -2366,6 +2380,7 @@ Route::middleware(['web'])->group(function () {
                         'first_name' => $student->first_name,
                         'last_name' => $student->last_name,
                         'email' => $student->email,
+                        'organization_id' => $student->organization_id,
                     ];
                 });
 
@@ -2375,6 +2390,7 @@ Route::middleware(['web'])->group(function () {
                         'id' => $questionnaire->id,
                         'title' => $questionnaire->title,
                         'status' => $questionnaire->status,
+                        'organization_id' => $questionnaire->organization_id,
                     ];
                 });
 
@@ -2509,7 +2525,7 @@ Route::middleware(['web'])->group(function () {
                     $student = User::find($studentId);
                     if (!$student) continue;
 
-                    if ($assigner->organization_id && $student->organization_id !== $assigner->organization_id) {
+                    if ($assigner->organization_id && (int)$student->organization_id !== (int)$assigner->organization_id) {
                         continue; // skip if scoped organization check fails
                     }
 
@@ -2531,6 +2547,19 @@ Route::middleware(['web'])->group(function () {
                             'created_at' => now(),
                             'updated_at' => now(),
                         ]);
+                        $assignedCount++;
+                    } else {
+                        DB::table('questionnaire_assignments')
+                            ->where('user_id', $studentId)
+                            ->where('questionnaire_id', $request->questionnaire_id)
+                            ->update([
+                                'assigned_by' => $assigner->id,
+                                'due_date' => $request->due_date ? \Carbon\Carbon::parse($request->due_date) : null,
+                                'is_mandatory' => $request->boolean('is_mandatory'),
+                                'notes' => $request->notes,
+                                'assigned_at' => now(),
+                                'updated_at' => now(),
+                            ]);
                         $assignedCount++;
                     }
                 }
@@ -2568,7 +2597,7 @@ Route::middleware(['web'])->group(function () {
             })->name('users.store');
 
             Route::post('/users/{user}/update', function (Request $request, User $user) {
-                if (auth()->user()->organization_id && $user->organization_id !== auth()->user()->organization_id) {
+                if (auth()->user()->organization_id && (int)$user->organization_id !== (int)auth()->user()->organization_id) {
                     abort(404);
                 }
 
@@ -2594,7 +2623,7 @@ Route::middleware(['web'])->group(function () {
             })->name('users.update');
 
             Route::post('/users/{user}/toggle-status', function (User $user) {
-                if (auth()->user()->organization_id && $user->organization_id !== auth()->user()->organization_id) {
+                if (auth()->user()->organization_id && (int)$user->organization_id !== (int)auth()->user()->organization_id) {
                     abort(404);
                 }
                 $user->update(['is_active' => !$user->is_active]);
@@ -2602,7 +2631,7 @@ Route::middleware(['web'])->group(function () {
             })->name('users.toggle_status');
 
             Route::post('/users/{user}/delete', function (User $user) {
-                if (auth()->user()->organization_id && $user->organization_id !== auth()->user()->organization_id) {
+                if (auth()->user()->organization_id && (int)$user->organization_id !== (int)auth()->user()->organization_id) {
                     abort(404);
                 }
                 $user->delete();

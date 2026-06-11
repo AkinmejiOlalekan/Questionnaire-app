@@ -18,6 +18,12 @@ class User extends Authenticatable
 
     protected $hidden = ['password', 'remember_token'];
 
+    protected $casts = [
+        'organization_id' => 'integer',
+        'role_id' => 'integer',
+        'is_active' => 'boolean',
+    ];
+
     protected static function boot()
     {
         parent::boot();

@@ -216,17 +216,10 @@ class QuestionImportTest extends TestCase
         $response->assertStatus(200);
         $response->assertInertia(fn (Assert $page) => $page
             ->component('Examiner/Questions')
-            ->has('questions', 2) // One grouped question for the imported questionnaire, and one manual question
-            ->where('questions.0.id', 'imported-' . $importedQuestionnaire->id)
-            ->where('questions.0.text', 'Imported Questionnaire Quiz')
-            ->where('questions.0.type', 'imported_pool')
-            ->where('questions.0.points', 5)
-            ->where('questions.0.is_imported_group', true)
-            ->where('questions.0.question_count', 2)
-            
-            ->where('questions.1.id', $manualQuestion->id)
-            ->where('questions.1.text', 'Manual Question 1')
-            ->where('questions.1.is_imported_group', false)
+            ->has('questions', 3) // We expect 3 individual questions now instead of grouping them
+            ->where('questions.0.text', 'Manual Question 1')
+            ->where('questions.1.text', 'Imported Question 2')
+            ->where('questions.2.text', 'Imported Question 1')
         );
     }
 
