@@ -34,8 +34,8 @@ class ReportController extends Controller
                 
                 return [
                     'questionnaire' => [
-                        'id' => $attempt->questionnaire->id,
-                        'title' => $attempt->questionnaire->title,
+                        'id' => $attempt->questionnaire?->id,
+                        'title' => $attempt->questionnaire?->title ?? 'Unknown',
                     ],
                     'attempt_number' => $attempt->attempt_number,
                     'score' => $finalScore ?? $attempt->total_score,

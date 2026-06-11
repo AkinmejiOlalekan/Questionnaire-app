@@ -124,6 +124,10 @@
                 <span>Attempts</span>
                 <span class="text-slate-900 font-display">{{ questionnaire.attempts_used }} / {{ questionnaire.max_attempts }}</span>
               </div>
+              <div v-if="questionnaire.available_from" class="flex justify-between">
+                <span>Start Date & Time</span>
+                <span class="text-slate-900 font-display">{{ formatDateTime(questionnaire.available_from) }}</span>
+              </div>
               <div v-if="questionnaire.due_date" class="flex justify-between text-rose-600 font-bold">
                 <span>Due Date & Time</span>
                 <span class="font-display">{{ formatDateTime(questionnaire.due_date) }}</span>

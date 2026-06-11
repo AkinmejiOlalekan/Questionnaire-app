@@ -41,7 +41,7 @@ class Attempt extends Model
 
     public function questionnaire()
     {
-        return $this->belongsTo(Questionnaire::class);
+        return $this->belongsTo(Questionnaire::class)->withTrashed();
     }
 
     public function user()

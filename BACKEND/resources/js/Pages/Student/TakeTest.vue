@@ -166,6 +166,9 @@ const props = defineProps({
   time_remaining_seconds: Number
 })
 
+const urlParams = new URLSearchParams(window.location.search)
+const tabId = urlParams.get('tab') || sessionStorage.getItem('tab_id') || ''
+
 const questions = ref(props.questionnaire.questions || [])
 const responses = ref({})
 const currentQuestionIndex = ref(0)
@@ -211,7 +214,7 @@ const saveProgress = async () => {
   if (wasAutoSubmitted.value) return
   const token = document.querySelector('meta[name="csrf-token"]')?.content || ''
   try {
-    const response = await fetch(`/student/attempts/${props.attempt.id}/save-progress`, {
+    const response = await fetch(`/student/attempts/${props.attempt.id}/save-progress?tab=${tabId}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -338,12 +341,14 @@ const autoSubmitTest = () => {
 
   const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || ''
 
+  const tabId = sessionStorage.getItem('tab_id') || ''
   // Trigger auto-submit in background using fetch with keepalive to ensure it goes through even if tab is closing
-  fetch(`/student/attempts/${props.attempt.id}/complete`, {
+  fetch(`/student/attempts/${props.attempt.id}/complete?tab=${tabId}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-CSRF-TOKEN': csrfToken,
+      'X-Tab-Id': tabId,
       'Accept': 'application/json',
     },
     body: JSON.stringify({ time_spent_seconds: 0 }),

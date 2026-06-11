@@ -54,26 +54,117 @@
           </div>
 
           <form @submit.prevent="createAssignment" class="space-y-4">
-            <!-- Selection Mode: All vs Specific -->
+            <!-- Selection Mode Tabs -->
             <div class="space-y-3">
-              <div class="flex items-center justify-between gap-4">
-                <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Target Audience</label>
-              </div>
-              
-              <!-- Assign to All Toggle -->
-              <div class="flex items-center gap-3 p-3.5 rounded-2xl bg-indigo-50/50 border border-indigo-100/35 select-none cursor-pointer">
-                <input 
-                  type="checkbox" 
-                  v-model="assignToAll" 
-                  id="assign_to_all_toggle"
-                  class="h-4.5 w-4.5 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-100 focus:ring-4 transition duration-150 cursor-pointer"
-                />
-                <label for="assign_to_all_toggle" class="text-xs font-bold text-indigo-900 cursor-pointer">👥 Assign to All Active Students</label>
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Target Audience Mode</label>
+              <div class="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-slate-100/80 border border-slate-200/40 select-none">
+                <button
+                  type="button"
+                  @click="assignmentForm.assignment_mode = 'individual'"
+                  :class="assignmentForm.assignment_mode === 'individual' ? 'bg-white text-slate-900 shadow-sm border-slate-200/50' : 'text-slate-500 hover:text-slate-800'"
+                  class="py-2 px-2 rounded-xl text-[10px] font-bold transition duration-150 border border-transparent uppercase tracking-wider text-center"
+                >
+                  👤 By Student
+                </button>
+                <button
+                  type="button"
+                  @click="assignmentForm.assignment_mode = 'organization'"
+                  :class="assignmentForm.assignment_mode === 'organization' ? 'bg-white text-slate-900 shadow-sm border-slate-200/50' : 'text-slate-500 hover:text-slate-800'"
+                  class="py-2 px-2 rounded-xl text-[10px] font-bold transition duration-150 border border-transparent uppercase tracking-wider text-center"
+                >
+                  🏢 By Organization
+                </button>
+                <button
+                  type="button"
+                  @click="assignmentForm.assignment_mode = 'all'"
+                  :class="assignmentForm.assignment_mode === 'all' ? 'bg-white text-slate-900 shadow-sm border-slate-200/50' : 'text-slate-500 hover:text-slate-800'"
+                  class="py-2 px-2 rounded-xl text-[10px] font-bold transition duration-150 border border-transparent uppercase tracking-wider text-center"
+                >
+                  👥 All Students
+                </button>
               </div>
             </div>
 
+            <!-- Mode: All Students Alert -->
+            <div v-show="assignmentForm.assignment_mode === 'all'" class="flex items-center gap-3.5 p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100/35">
+              <span class="text-xl">👥</span>
+              <div>
+                <p class="text-xs font-bold text-indigo-900">Assign to All Active Students</p>
+                <p class="text-[10px] font-semibold text-indigo-700/80 mt-0.5">This questionnaire will be assigned to every active student profile within your authorization scope.</p>
+              </div>
+            </div>
+
+            <!-- Mode: By Organization Selection -->
+            <div v-show="assignmentForm.assignment_mode === 'organization'" class="space-y-3">
+              <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Select Target Organizations</label>
+              
+              <!-- Search Box for Organizations -->
+              <div class="relative">
+                <input 
+                  type="text" 
+                  v-model="orgSearchQuery" 
+                  placeholder="🔍 Search organizations by name..." 
+                  class="block w-full rounded-2xl border border-slate-200 bg-slate-50/50 px-4 py-3.5 text-xs text-slate-900 focus:border-red-500 focus:outline-none transition duration-150"
+                />
+                <button 
+                  v-if="orgSearchQuery" 
+                  @click="orgSearchQuery = ''" 
+                  type="button" 
+                  class="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 hover:text-slate-600 uppercase tracking-wider"
+                >
+                  Clear
+                </button>
+              </div>
+
+              <!-- Scrollable Organization Checklist -->
+              <div class="border border-slate-200/85 rounded-2xl bg-slate-50/30 p-4 max-h-56 overflow-y-auto space-y-2">
+                <div v-if="filteredOrganizations.length === 0" class="text-center py-6 text-slate-400 text-xs font-medium">
+                  No organizations found matching your search.
+                </div>
+                <div 
+                  v-for="org in filteredOrganizations" 
+                  :key="org.id" 
+                  class="flex items-start gap-3 select-none cursor-pointer hover:bg-slate-100/50 p-1.5 rounded-xl transition duration-75"
+                >
+                  <input 
+                    type="checkbox" 
+                    :value="org.id" 
+                    v-model="assignmentForm.organization_ids" 
+                    :id="'org_' + org.id"
+                    class="mt-0.5 h-4.5 w-4.5 rounded border-slate-350 text-red-650 focus:ring-red-100 focus:ring-4 transition duration-150 cursor-pointer"
+                  />
+                  <label :for="'org_' + org.id" class="text-xs font-semibold text-slate-700 cursor-pointer flex-1 leading-tight">
+                    {{ org.name }}
+                  </label>
+                </div>
+              </div>
+
+              <div class="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">
+                <span>Selected: {{ assignmentForm.organization_ids.length }} org(s)</span>
+                <div class="flex gap-3">
+                  <button 
+                    type="button" 
+                    @click="assignmentForm.organization_ids = (organizations || []).map(o => o.id)" 
+                    class="text-indigo-650 hover:underline"
+                  >
+                    Select All
+                  </button>
+                  <button 
+                    type="button" 
+                    @click="assignmentForm.organization_ids = []" 
+                    class="text-red-550 hover:underline"
+                    :disabled="assignmentForm.organization_ids.length === 0"
+                  >
+                    Deselect All
+                  </button>
+                </div>
+              </div>
+              
+              <p v-if="assignmentForm.errors.organization_ids" class="mt-1 text-xs font-bold text-rose-600 font-display">{{ assignmentForm.errors.organization_ids }}</p>
+            </div>
+
             <!-- Specific Students Selection (Search & Checkboxes) -->
-            <div v-show="!assignToAll" class="space-y-3">
+            <div v-show="assignmentForm.assignment_mode === 'individual'" class="space-y-3">
               <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 font-display">Select Student Profiles</label>
               
               <!-- Search Box -->
@@ -223,10 +314,11 @@ const props = defineProps({
   students: Array,
   questionnaires: Array,
   assignments: Array,
+  organizations: Array,
 })
 
-const assignToAll = ref(false)
 const searchQuery = ref('')
+const orgSearchQuery = ref('')
 
 const filteredStudents = computed(() => {
   if (!searchQuery.value) return props.students || []
@@ -240,9 +332,19 @@ const filteredStudents = computed(() => {
   })
 })
 
+const filteredOrganizations = computed(() => {
+  if (!orgSearchQuery.value) return props.organizations || []
+  const q = orgSearchQuery.value.toLowerCase()
+  return (props.organizations || []).filter(org => {
+    return (org.name || '').toLowerCase().includes(q)
+  })
+})
+
 const assignmentForm = useForm({
+  assignment_mode: 'individual', // 'individual', 'organization', or 'all'
   user_id: '',
   student_ids: [],
+  organization_ids: [],
   questionnaire_id: props.questionnaires?.[0]?.id || '',
   due_date: '',
   is_mandatory: false,
@@ -252,23 +354,29 @@ const assignmentForm = useForm({
 const createAssignment = () => {
   assignmentForm.clearErrors()
 
-  if (!assignToAll.value && assignmentForm.student_ids.length === 0) {
+  if (assignmentForm.assignment_mode === 'individual' && assignmentForm.student_ids.length === 0) {
     assignmentForm.setError('student_ids', 'Please select at least one student profile.')
+    return
+  }
+
+  if (assignmentForm.assignment_mode === 'organization' && assignmentForm.organization_ids.length === 0) {
+    assignmentForm.setError('organization_ids', 'Please select at least one organization.')
     return
   }
 
   assignmentForm
     .transform((data) => ({
       ...data,
-      user_id: assignToAll.value ? 'all_students' : '',
-      student_ids: assignToAll.value ? [] : data.student_ids,
+      user_id: data.assignment_mode === 'all' ? 'all_students' : '',
+      student_ids: data.assignment_mode === 'individual' ? data.student_ids : [],
+      organization_ids: data.assignment_mode === 'organization' ? data.organization_ids : [],
     }))
     .post(route('admin.assignments.store'), {
       preserveScroll: true,
       onSuccess: () => {
         assignmentForm.reset()
-        assignToAll.value = false
         searchQuery.value = ''
+        orgSearchQuery.value = ''
         router.reload()
       },
     })

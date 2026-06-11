@@ -128,7 +128,7 @@ class GradingService
             'manual_score' => $manualScore,
             'total_score' => $allGraded ? $autoScore + $manualScore : null,
             'max_possible_score' => $maxScore,
-            'passed' => $allGraded ? ($attempt->total_score >= ($attempt->questionnaire->passing_score ?? 0)) : null,
+            'passed' => $allGraded ? ($attempt->total_score >= ($attempt->questionnaire?->passing_score ?? 0)) : null,
         ]);
     }
 

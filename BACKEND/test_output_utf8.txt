@@ -1,0 +1,351 @@
+﻿"SQL Query to sessions:" // tests\Feature\SessionTabTest.php:25
+"insert into "sessions" ("id", "ip_address", "last_activity", "payload", "user_agent", "user_id") values (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)" // tests\Feature\SessionTabTest.php:25
+array:12 [
+ 0 => "1111111111111111111111111111111111111111"
+ 1 => "127.0.0.1"
+ 2 => 1781104311
+ 3 => "eyJsb2dpbl93ZWJfNTliYTM2YWRkYzJiMmY5NDAxNTgwZjAxNGM3ZjU4ZWE0ZTMwOTg5ZCI6MSwiX3Rva2VuIjoidG9rZW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJfZmxhc2giOnsib2xkIjpbXSwibmV3IjpbXX19"
+ 4 => "Symfony"
+ 5 => 1
+ 6 => "2222222222222222222222222222222222222222"
+ 7 => "127.0.0.1"
+ 8 => 1781104311
+ 9 => "eyJsb2dpbl93ZWJfNTliYTM2YWRkYzJiMmY5NDAxNTgwZjAxNGM3ZjU4ZWE0ZTMwOTg5ZCI6MiwiX3Rva2VuIjoidG9rZW5fMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJfZmxhc2giOnsib2xkIjpbXSwibmV3IjpbXX19"
+ 10 => "Symfony"
+ 11 => 2
+] // tests\Feature\SessionTabTest.php:25
+"Backtrace:" // tests\Feature\SessionTabTest.php:32
+array:9 [
+ 0 => "Tests\Feature\SessionTabTest::{closure:Tests\Feature\SessionTabTest::test_tabs_have_isolated_sessions():23} (line 499)"
+ 1 => "Illuminate\Events\Dispatcher::{closure:Illuminate\Events\Dispatcher::makeListener():494} (line 329)"
+ 2 => "Illuminate\Events\Dispatcher::invokeListeners (line 309)"
+ 3 => "Illuminate\Events\Dispatcher::dispatch (line 1127)"
+ 4 => "Illuminate\Database\Connection::event (line 896)"
+ 5 => "Illuminate\Database\Connection::logQuery (line 807)"
+ 6 => "Illuminate\Database\Connection::run (line 576)"
+ 7 => "Illuminate\Database\Connection::statement (line 540)"
+ 8 => "Illuminate\Database\Connection::insert (line 4158)"
+] // tests\Feature\SessionTabTest.php:32
+"SQL Query to sessions:" // tests\Feature\SessionTabTest.php:25
+"select exists(select * from "sessions" where ("id" = ? and "user_id" = ?)) as "exists"" // tests\Feature\SessionTabTest.php:25
+array:2 [
+ 0 => "1111111111111111111111111111111111111111"
+ 1 => 1
+] // tests\Feature\SessionTabTest.php:25
+"Backtrace:" // tests\Feature\SessionTabTest.php:32
+array:10 [
+ 0 => "Tests\Feature\SessionTabTest::{closure:Tests\Feature\SessionTabTest::test_tabs_have_isolated_sessions():23} (line 499)"
+ 1 => "Illuminate\Events\Dispatcher::{closure:Illuminate\Events\Dispatcher::makeListener():494} (line 329)"
+ 2 => "Illuminate\Events\Dispatcher::invokeListeners (line 309)"
+ 3 => "Illuminate\Events\Dispatcher::dispatch (line 1127)"
+ 4 => "Illuminate\Database\Connection::event (line 896)"
+ 5 => "Illuminate\Database\Connection::logQuery (line 807)"
+ 6 => "Illuminate\Database\Connection::run (line 412)"
+ 7 => "Illuminate\Database\Connection::select (line 3941)"
+ 8 => "Illuminate\Database\Query\Builder::exists (line 55)"
+ 9 => "PHPUnit\Framework\Assert::assertThat (line 51)"
+] // tests\Feature\SessionTabTest.php:32
+"SQL Query to sessions:" // tests\Feature\SessionTabTest.php:25
+"select exists(select * from "sessions" where ("id" = ? and "user_id" = ?)) as "exists"" // tests\Feature\SessionTabTest.php:25
+array:2 [
+ 0 => "2222222222222222222222222222222222222222"
+ 1 => 2
+] // tests\Feature\SessionTabTest.php:25
+"Backtrace:" // tests\Feature\SessionTabTest.php:32
+array:10 [
+ 0 => "Tests\Feature\SessionTabTest::{closure:Tests\Feature\SessionTabTest::test_tabs_have_isolated_sessions():23} (line 499)"
+ 1 => "Illuminate\Events\Dispatcher::{closure:Illuminate\Events\Dispatcher::makeListener():494} (line 329)"
+ 2 => "Illuminate\Events\Dispatcher::invokeListeners (line 309)"
+ 3 => "Illuminate\Events\Dispatcher::dispatch (line 1127)"
+ 4 => "Illuminate\Database\Connection::event (line 896)"
+ 5 => "Illuminate\Database\Connection::logQuery (line 807)"
+ 6 => "Illuminate\Database\Connection::run (line 412)"
+ 7 => "Illuminate\Database\Connection::select (line 3941)"
+ 8 => "Illuminate\Database\Query\Builder::exists (line 55)"
+ 9 => "PHPUnit\Framework\Assert::assertThat (line 51)"
+] // tests\Feature\SessionTabTest.php:32
+"Driver before request 3:" // tests\Feature\SessionTabTest.php:111
+"database" // tests\Feature\SessionTabTest.php:111
+"laravel_session_t_111" // tests\Feature\SessionTabTest.php:111
+"ConfigureSessionCookie hit:" // app\Http\Middleware\ConfigureSessionCookie.php:23
+array:3 [
+ "uri" => "/dashboard?tab=t_111"
+ "cookies" => array:1 [
+ "laravel_session_t_111" => "1111111111111111111111111111111111111111"
+ ]
+ "tab" => "t_111"
+] // app\Http\Middleware\ConfigureSessionCookie.php:23
+"SQL Query to sessions:" // tests\Feature\SessionTabTest.php:25
+"select * from "sessions" where "id" = ? limit 1" // tests\Feature\SessionTabTest.php:25
+array:1 [
+ 0 => "1111111111111111111111111111111111111111"
+] // tests\Feature\SessionTabTest.php:25
+"Backtrace:" // tests\Feature\SessionTabTest.php:32
+array:10 [
+ 0 => "Tests\Feature\SessionTabTest::{closure:Tests\Feature\SessionTabTest::test_tabs_have_isolated_sessions():23} (line 499)"
+ 1 => "Illuminate\Events\Dispatcher::{closure:Illuminate\Events\Dispatcher::makeListener():494} (line 329)"
+ 2 => "Illuminate\Events\Dispatcher::invokeListeners (line 309)"
+ 3 => "Illuminate\Events\Dispatcher::dispatch (line 1127)"
+ 4 => "Illuminate\Database\Connection::event (line 896)"
+ 5 => "Illuminate\Database\Connection::logQuery (line 807)"
+ 6 => "Illuminate\Database\Connection::run (line 412)"
+ 7 => "Illuminate\Database\Connection::select (line 3567)"
+ 8 => "Illuminate\Database\Query\Builder::runSelect (line 3551)"
+ 9 => "Illuminate\Database\Query\Builder::get (line 366)"
+] // tests\Feature\SessionTabTest.php:32
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "sessions" where "id" = ? limit 1" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:1 [
+ 0 => "1111111111111111111111111111111111111111"
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "users" where "id" = ? and "users"."deleted_at" is null limit 1" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:1 [
+ 0 => 1
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "roles" where "roles"."id" = ? limit 1" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:1 [
+ 0 => 1
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "roles" where "roles"."id" in (1)" // app\Http\Middleware\ConfigureSessionCookie.php:21
+[] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select count(*) as aggregate from "users" where "users"."deleted_at" is null" // app\Http\Middleware\ConfigureSessionCookie.php:21
+[] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select count(*) as aggregate from "users" where exists (select * from "roles" where "users"."role_id" = "roles"."id" and "slug" = ?) and "is_active" = ? and "users"."deleted_at" is null" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:2 [
+ 0 => "student"
+ 1 => true
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select count(*) as aggregate from "users" where exists (select * from "roles" where "users"."role_id" = "roles"."id" and "slug" = ?) and "is_active" = ? and "users"."deleted_at" is null" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:2 [
+ 0 => "examiner"
+ 1 => true
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select count(*) as aggregate from "questionnaires" where "questionnaires"."deleted_at" is null" // app\Http\Middleware\ConfigureSessionCookie.php:21
+[] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "users" where "users"."deleted_at" is null order by "created_at" desc limit 5" // app\Http\Middleware\ConfigureSessionCookie.php:21
+[] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "roles" where "roles"."id" in (1, 2)" // app\Http\Middleware\ConfigureSessionCookie.php:21
+[] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"SQL Query to sessions:" // tests\Feature\SessionTabTest.php:25
+"update "sessions" set "payload" = ?, "last_activity" = ?, "user_id" = ?, "ip_address" = ?, "user_agent" = ? where "id" = ?" // tests\Feature\SessionTabTest.php:25
+array:6 [
+ 0 => "eyJsb2dpbl93ZWJfNTliYTM2YWRkYzJiMmY5NDAxNTgwZjAxNGM3ZjU4ZWE0ZTMwOTg5ZCI6MSwiX3Rva2VuIjoidG9rZW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJfZmxhc2giOnsib2xkIjpbXSwibmV3IjpbXX0sIl9wcmV2aW91cyI6eyJ1cmwiOiJodHRwOlwvXC9sb2NhbGhvc3Q6ODAwMFwvZGFzaGJvYXJkP3RhYj10XzExMSIsInJvdXRlIjoiZGFzaGJvYXJkIn19"
+ 1 => 1781104312
+ 2 => 1
+ 3 => "127.0.0.1"
+ 4 => "Symfony"
+ 5 => "1111111111111111111111111111111111111111"
+] // tests\Feature\SessionTabTest.php:25
+"Backtrace:" // tests\Feature\SessionTabTest.php:32
+array:10 [
+ 0 => "Tests\Feature\SessionTabTest::{closure:Tests\Feature\SessionTabTest::test_tabs_have_isolated_sessions():23} (line 499)"
+ 1 => "Illuminate\Events\Dispatcher::{closure:Illuminate\Events\Dispatcher::makeListener():494} (line 329)"
+ 2 => "Illuminate\Events\Dispatcher::invokeListeners (line 309)"
+ 3 => "Illuminate\Events\Dispatcher::dispatch (line 1127)"
+ 4 => "Illuminate\Database\Connection::event (line 896)"
+ 5 => "Illuminate\Database\Connection::logQuery (line 807)"
+ 6 => "Illuminate\Database\Connection::run (line 600)"
+ 7 => "Illuminate\Database\Connection::affectingStatement (line 552)"
+ 8 => "Illuminate\Database\Connection::update (line 4315)"
+ 9 => "Illuminate\Database\Query\Builder::update (line 172)"
+] // tests\Feature\SessionTabTest.php:32
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"update "sessions" set "payload" = ?, "last_activity" = ?, "user_id" = ?, "ip_address" = ?, "user_agent" = ? where "id" = ?" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:6 [
+ 0 => "eyJsb2dpbl93ZWJfNTliYTM2YWRkYzJiMmY5NDAxNTgwZjAxNGM3ZjU4ZWE0ZTMwOTg5ZCI6MSwiX3Rva2VuIjoidG9rZW5fMTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTEiLCJfZmxhc2giOnsib2xkIjpbXSwibmV3IjpbXX0sIl9wcmV2aW91cyI6eyJ1cmwiOiJodHRwOlwvXC9sb2NhbGhvc3Q6ODAwMFwvZGFzaGJvYXJkP3RhYj10XzExMSIsInJvdXRlIjoiZGFzaGJvYXJkIn19"
+ 1 => 1781104312
+ 2 => 1
+ 3 => "127.0.0.1"
+ 4 => "Symfony"
+ 5 => "1111111111111111111111111111111111111111"
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"Before request 2:" // tests\Feature\SessionTabTest.php:137
+"config('session.cookie'):" // tests\Feature\SessionTabTest.php:138
+"laravel_session_t_222" // tests\Feature\SessionTabTest.php:138
+"app('session')->getName():" // tests\Feature\SessionTabTest.php:139
+"laravel_session_t_222" // tests\Feature\SessionTabTest.php:139
+"ConfigureSessionCookie hit:" // app\Http\Middleware\ConfigureSessionCookie.php:23
+array:3 [
+ "uri" => "/dashboard?tab=t_222"
+ "cookies" => array:1 [
+ "laravel_session_t_222" => "2222222222222222222222222222222222222222"
+ ]
+ "tab" => "t_222"
+] // app\Http\Middleware\ConfigureSessionCookie.php:23
+"SQL Query to sessions:" // tests\Feature\SessionTabTest.php:25
+"select * from "sessions" where "id" = ? limit 1" // tests\Feature\SessionTabTest.php:25
+array:1 [
+ 0 => "2222222222222222222222222222222222222222"
+] // tests\Feature\SessionTabTest.php:25
+"Backtrace:" // tests\Feature\SessionTabTest.php:32
+array:10 [
+ 0 => "Tests\Feature\SessionTabTest::{closure:Tests\Feature\SessionTabTest::test_tabs_have_isolated_sessions():23} (line 499)"
+ 1 => "Illuminate\Events\Dispatcher::{closure:Illuminate\Events\Dispatcher::makeListener():494} (line 329)"
+ 2 => "Illuminate\Events\Dispatcher::invokeListeners (line 309)"
+ 3 => "Illuminate\Events\Dispatcher::dispatch (line 1127)"
+ 4 => "Illuminate\Database\Connection::event (line 896)"
+ 5 => "Illuminate\Database\Connection::logQuery (line 807)"
+ 6 => "Illuminate\Database\Connection::run (line 412)"
+ 7 => "Illuminate\Database\Connection::select (line 3567)"
+ 8 => "Illuminate\Database\Query\Builder::runSelect (line 3551)"
+ 9 => "Illuminate\Database\Query\Builder::get (line 366)"
+] // tests\Feature\SessionTabTest.php:32
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "sessions" where "id" = ? limit 1" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:1 [
+ 0 => "2222222222222222222222222222222222222222"
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "sessions" where "id" = ? limit 1" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:1 [
+ 0 => "2222222222222222222222222222222222222222"
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "users" where "id" = ? and "users"."deleted_at" is null limit 1" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:1 [
+ 0 => 2
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "users" where "id" = ? and "users"."deleted_at" is null limit 1" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:1 [
+ 0 => 2
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "roles" where "roles"."id" = ? limit 1" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:1 [
+ 0 => 2
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "roles" where "roles"."id" = ? limit 1" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:1 [
+ 0 => 2
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "roles" where "roles"."id" in (2)" // app\Http\Middleware\ConfigureSessionCookie.php:21
+[] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "roles" where "roles"."id" in (2)" // app\Http\Middleware\ConfigureSessionCookie.php:21
+[] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select "questionnaires".*, (select count(*) from "questions" inner join "questionnaire_questions" on "questions"."id" = "questionnaire_questions"."question_id" where "questionnaires"."id" = "questionnaire_questions"."questionnaire_id" and "questions"."deleted_at" is null) as "questions_count" from "questionnaires" where exists (select * from "questionnaire_assignments" where "questionnaires"."id" = "questionnaire_assignments"."questionnaire_id" and "user_id" = ? and ("due_date" is null or "due_date" > ?)) and "questionnaires"."deleted_at" is null" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:2 [
+ 0 => 2
+ 1 => Illuminate\Support\Carbon @1781104312 {#3431
+ #endOfTime: false
+ #startOfTime: false
+ #constructedObjectId: "0000000000000d670000000000000000"
+ -clock: null
+ #localMonthsOverflow: null
+ #localYearsOverflow: null
+ #localStrictModeEnabled: null
+ #localHumanDiffOptions: null
+ #localToStringFormat: null
+ #localSerializer: null
+ #localMacros: null
+ #localGenericMacros: null
+ #localFormatFunction: null
+ #localTranslator: null
+ #dumpProperties: array:3 [
+ 0 => "date"
+ 1 => "timezone_type"
+ 2 => "timezone"
+ ]
+ #dumpLocale: null
+ #dumpDateProperties: null
+ date: 2026-06-10 16:11:52.098423 Africa/Lagos (+01:00)
+ }
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select "questionnaires".*, (select count(*) from "questions" inner join "questionnaire_questions" on "questions"."id" = "questionnaire_questions"."question_id" where "questionnaires"."id" = "questionnaire_questions"."questionnaire_id" and "questions"."deleted_at" is null) as "questions_count" from "questionnaires" where exists (select * from "questionnaire_assignments" where "questionnaires"."id" = "questionnaire_assignments"."questionnaire_id" and "user_id" = ? and ("due_date" is null or "due_date" > ?)) and "questionnaires"."deleted_at" is null" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:2 [
+ 0 => 2
+ 1 => Illuminate\Support\Carbon @1781104312 {#3431
+ #endOfTime: false
+ #startOfTime: false
+ #constructedObjectId: "0000000000000d670000000000000000"
+ -clock: null
+ #localMonthsOverflow: null
+ #localYearsOverflow: null
+ #localStrictModeEnabled: null
+ #localHumanDiffOptions: null
+ #localToStringFormat: null
+ #localSerializer: null
+ #localMacros: null
+ #localGenericMacros: null
+ #localFormatFunction: null
+ #localTranslator: null
+ #dumpProperties: array:3 [
+ 0 => "date"
+ 1 => "timezone_type"
+ 2 => "timezone"
+ ]
+ #dumpLocale: null
+ #dumpDateProperties: null
+ date: 2026-06-10 16:11:52.098423 Africa/Lagos (+01:00)
+ }
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "attempts" where "user_id" = ? and "status" = ? and "attempts"."deleted_at" is null order by "completed_at" desc" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:2 [
+ 0 => 2
+ 1 => "completed"
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"select * from "attempts" where "user_id" = ? and "status" = ? and "attempts"."deleted_at" is null order by "completed_at" desc" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:2 [
+ 0 => 2
+ 1 => "completed"
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"SQL Query to sessions:" // tests\Feature\SessionTabTest.php:25
+"update "sessions" set "payload" = ?, "last_activity" = ?, "user_id" = ?, "ip_address" = ?, "user_agent" = ? where "id" = ?" // tests\Feature\SessionTabTest.php:25
+array:6 [
+ 0 => "eyJsb2dpbl93ZWJfNTliYTM2YWRkYzJiMmY5NDAxNTgwZjAxNGM3ZjU4ZWE0ZTMwOTg5ZCI6MiwiX3Rva2VuIjoidG9rZW5fMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJfZmxhc2giOnsib2xkIjpbXSwibmV3IjpbXX0sIl9wcmV2aW91cyI6eyJ1cmwiOiJodHRwOlwvXC9sb2NhbGhvc3Q6ODAwMFwvZGFzaGJvYXJkP3RhYj10XzIyMiIsInJvdXRlIjoiZGFzaGJvYXJkIn19"
+ 1 => 1781104312
+ 2 => 1
+ 3 => "127.0.0.1"
+ 4 => "Symfony"
+ 5 => "2222222222222222222222222222222222222222"
+] // tests\Feature\SessionTabTest.php:25
+"Backtrace:" // tests\Feature\SessionTabTest.php:32
+array:10 [
+ 0 => "Tests\Feature\SessionTabTest::{closure:Tests\Feature\SessionTabTest::test_tabs_have_isolated_sessions():23} (line 499)"
+ 1 => "Illuminate\Events\Dispatcher::{closure:Illuminate\Events\Dispatcher::makeListener():494} (line 329)"
+ 2 => "Illuminate\Events\Dispatcher::invokeListeners (line 309)"
+ 3 => "Illuminate\Events\Dispatcher::dispatch (line 1127)"
+ 4 => "Illuminate\Database\Connection::event (line 896)"
+ 5 => "Illuminate\Database\Connection::logQuery (line 807)"
+ 6 => "Illuminate\Database\Connection::run (line 600)"
+ 7 => "Illuminate\Database\Connection::affectingStatement (line 552)"
+ 8 => "Illuminate\Database\Connection::update (line 4315)"
+ 9 => "Illuminate\Database\Query\Builder::update (line 172)"
+] // tests\Feature\SessionTabTest.php:32
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"update "sessions" set "payload" = ?, "last_activity" = ?, "user_id" = ?, "ip_address" = ?, "user_agent" = ? where "id" = ?" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:6 [
+ 0 => "eyJsb2dpbl93ZWJfNTliYTM2YWRkYzJiMmY5NDAxNTgwZjAxNGM3ZjU4ZWE0ZTMwOTg5ZCI6MiwiX3Rva2VuIjoidG9rZW5fMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJfZmxhc2giOnsib2xkIjpbXSwibmV3IjpbXX0sIl9wcmV2aW91cyI6eyJ1cmwiOiJodHRwOlwvXC9sb2NhbGhvc3Q6ODAwMFwvZGFzaGJvYXJkP3RhYj10XzIyMiIsInJvdXRlIjoiZGFzaGJvYXJkIn19"
+ 1 => 1781104312
+ 2 => 1
+ 3 => "127.0.0.1"
+ 4 => "Symfony"
+ 5 => "2222222222222222222222222222222222222222"
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+"DB query inside request:" // app\Http\Middleware\ConfigureSessionCookie.php:21
+"update "sessions" set "payload" = ?, "last_activity" = ?, "user_id" = ?, "ip_address" = ?, "user_agent" = ? where "id" = ?" // app\Http\Middleware\ConfigureSessionCookie.php:21
+array:6 [
+ 0 => "eyJsb2dpbl93ZWJfNTliYTM2YWRkYzJiMmY5NDAxNTgwZjAxNGM3ZjU4ZWE0ZTMwOTg5ZCI6MiwiX3Rva2VuIjoidG9rZW5fMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIiLCJfZmxhc2giOnsib2xkIjpbXSwibmV3IjpbXX0sIl9wcmV2aW91cyI6eyJ1cmwiOiJodHRwOlwvXC9sb2NhbGhvc3Q6ODAwMFwvZGFzaGJvYXJkP3RhYj10XzIyMiIsInJvdXRlIjoiZGFzaGJvYXJkIn19"
+ 1 => 1781104312
+ 2 => 1
+ 3 => "127.0.0.1"
+ 4 => "Symfony"
+ 5 => "2222222222222222222222222222222222222222"
+] // app\Http\Middleware\ConfigureSessionCookie.php:21
+{"tool":"phpunit","result":"passed","tests":1,"passed":1,"assertions":18,"duration_ms":1098}

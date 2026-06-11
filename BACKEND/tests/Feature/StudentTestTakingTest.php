@@ -400,4 +400,158 @@ class StudentTestTakingTest extends TestCase
             ->where('attempts.0.passed', true)
         );
     }
+
+    public function test_student_results_with_deleted_questionnaire()
+    {
+        $attempt = Attempt::create([
+            'questionnaire_id' => $this->questionnaire->id,
+            'user_id' => $this->student->id,
+            'attempt_number' => 1,
+            'status' => 'completed',
+            'started_at' => now()->subMinutes(10),
+            'completed_at' => now(),
+            'results_published' => true,
+            'auto_score' => 10,
+            'total_score' => 10,
+            'max_possible_score' => 10,
+            'passed' => true,
+        ]);
+
+        // Soft delete the questionnaire
+        $this->questionnaire->delete();
+
+        // Get student results
+        $response = $this->actingAs($this->student)->get('/student/results');
+        $response->assertStatus(200);
+
+        // Force delete the questionnaire
+        $this->questionnaire->forceDelete();
+
+        $response = $this->actingAs($this->student)->get('/student/results');
+        $response->assertStatus(200);
+    }
+
+    public function test_student_retake_restrictions()
+    {
+        // 1. Set allowed attempts to 3
+        $this->questionnaire->update(['allowed_attempts' => 3]);
+
+        // 2. Create a passed attempt
+        $passedAttempt = Attempt::create([
+            'questionnaire_id' => $this->questionnaire->id,
+            'user_id' => $this->student->id,
+            'attempt_number' => 1,
+            'status' => 'completed',
+            'started_at' => now()->subMinutes(10),
+            'completed_at' => now(),
+            'results_published' => true,
+            'passed' => true,
+        ]);
+
+        // Assert student cannot start another attempt because they passed
+        $response = $this->actingAs($this->student)->postJson('/student/attempts/start', [
+            'questionnaire_id' => $this->questionnaire->id,
+        ]);
+        $response->assertStatus(422);
+        $response->assertJsonFragment(['message' => 'You have already passed this questionnaire and cannot retake it.']);
+
+        // Assert dashboard has can_attempt => false
+        $response = $this->actingAs($this->student)->get('/student/dashboard');
+        $response->assertStatus(200);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->where('availableQuestionnaires.0.can_attempt', false)
+        );
+
+        // Delete passed attempt and create a failed attempt instead
+        $passedAttempt->forceDelete();
+
+        $failedAttempt = Attempt::create([
+            'questionnaire_id' => $this->questionnaire->id,
+            'user_id' => $this->student->id,
+            'attempt_number' => 1,
+            'status' => 'completed',
+            'started_at' => now()->subMinutes(10),
+            'completed_at' => now(),
+            'results_published' => true,
+            'passed' => false,
+        ]);
+
+        // Assert student can start another attempt because they failed and have attempts remaining
+        $response = $this->actingAs($this->student)->postJson('/student/attempts/start', [
+            'questionnaire_id' => $this->questionnaire->id,
+        ]);
+        $response->assertStatus(302); // Redirects to take-test route on success
+
+        // Assert dashboard has can_attempt => true (before taking the second attempt)
+        // Wait, they just started a second attempt, which is in progress, so can_attempt should still be true
+        $response = $this->actingAs($this->student)->get('/student/dashboard');
+        $response->assertStatus(200);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->where('availableQuestionnaires.0.can_attempt', true)
+        );
+    }
+
+    public function test_rescheduled_questionnaire_resets_attempts_for_student()
+    {
+        // 1. Set allowed attempts to 1 and complete a passed attempt
+        $this->questionnaire->update([
+            'allowed_attempts' => 1,
+            'available_from' => now()->subDays(2),
+            'available_until' => now()->addDays(2),
+        ]);
+
+        $attempt = new Attempt([
+            'questionnaire_id' => $this->questionnaire->id,
+            'user_id' => $this->student->id,
+            'attempt_number' => 1,
+            'status' => 'completed',
+            'started_at' => now()->subDays(1),
+            'completed_at' => now()->subDays(1)->addMinutes(15),
+            'results_published' => true,
+            'passed' => true,
+        ]);
+        $attempt->timestamps = false;
+        $attempt->created_at = now()->subDays(1);
+        $attempt->save();
+
+        // Assert student cannot take the test again (can_attempt = false)
+        $response = $this->actingAs($this->student)->get('/student/dashboard');
+        $response->assertStatus(200);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->where('availableQuestionnaires.0.can_attempt', false)
+        );
+
+        $response = $this->actingAs($this->student)->postJson('/student/attempts/start', [
+            'questionnaire_id' => $this->questionnaire->id,
+        ]);
+        $response->assertStatus(422);
+
+        // 2. Examiner reschedules/reassigns the questionnaire by changing title and start/end dates
+        // New start date is 5 minutes ago, so the previous attempt (1 day ago) is now in the past
+        $this->questionnaire->update([
+            'title' => 'Rescheduled Math Quiz',
+            'available_from' => now()->subMinutes(5),
+            'available_until' => now()->addDays(2),
+        ]);
+
+        // Sync assignment due_date
+        $this->questionnaire->assignments()->update([
+            'due_date' => now()->addDays(2),
+        ]);
+
+        // Assert student can now take the test again (can_attempt = true, attempts_used = 0)
+        $response = $this->actingAs($this->student)->get('/student/dashboard');
+        $response->assertStatus(200);
+        $response->assertInertia(fn (Assert $page) => $page
+            ->where('availableQuestionnaires.0.can_attempt', true)
+            ->where('availableQuestionnaires.0.attempts_used', 0)
+            ->where('availableQuestionnaires.0.title', 'Rescheduled Math Quiz')
+        );
+
+        // Student starts a new attempt successfully (returns 302 to take-test route)
+        $response = $this->actingAs($this->student)->postJson('/student/attempts/start', [
+            'questionnaire_id' => $this->questionnaire->id,
+        ]);
+        $response->assertStatus(302);
+    }
 }

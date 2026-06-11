@@ -11,7 +11,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        if (!app()->runningInConsole() || app()->runningUnitTests()) {
+            $tab = request()->query('tab') ?? request()->header('X-Tab-Id');
+            if ($tab && preg_match('/^[a-zA-Z0-9_\-]+$/', $tab)) {
+                config(['session.cookie' => 'laravel_session_' . $tab]);
+            }
+        }
     }
 
     /**

@@ -113,9 +113,10 @@ Route::middleware(['web'])->group(function () {
                     ->take(10)
                     ->get()
                     ->map(function($a) {
+                        $qTitle = $a->questionnaire?->title ?? 'Unknown';
                         return [
                             'id' => $a->id,
-                            'description' => "{$a->user->first_name} {$a->user->last_name} submitted '{$a->questionnaire->title}'",
+                            'description' => "{$a->user->first_name} {$a->user->last_name} submitted '{$qTitle}'",
                             'type' => 'submission',
                             'created_at' => $a->completed_at ?? $a->updated_at,
                         ];
@@ -144,15 +145,16 @@ Route::middleware(['web'])->group(function () {
                 ->map(function ($q) use ($user) {
                     $maxAttempts = $q->allowed_attempts ?? 1;
                     
-                    $hasInProgress = \App\Models\Attempt::where('user_id', $user->id)
-                        ->where('questionnaire_id', $q->id)
-                        ->where('status', 'in_progress')
-                        ->exists();
+                    $attemptsQuery = \App\Models\Attempt::where('user_id', $user->id)
+                        ->where('questionnaire_id', $q->id);
 
-                    $completedAttemptsCount = \App\Models\Attempt::where('user_id', $user->id)
-                        ->where('questionnaire_id', $q->id)
-                        ->where('status', 'completed')
-                        ->count();
+                    if ($q->available_from) {
+                        $attemptsQuery->where('created_at', '>=', $q->available_from);
+                    }
+
+                    $hasInProgress = (clone $attemptsQuery)->where('status', 'in_progress')->exists();
+
+                    $completedAttemptsCount = (clone $attemptsQuery)->where('status', 'completed')->count();
 
                     $attemptsUsed = $completedAttemptsCount + ($hasInProgress ? 1 : 0);
                     
@@ -169,7 +171,11 @@ Route::middleware(['web'])->group(function () {
                     
                     $isAvailable = $availabilityStatus === 'available';
                     
-                    $canAttempt = ($hasInProgress || ($completedAttemptsCount < $maxAttempts)) && $isAvailable;
+                    $hasPassed = (clone $attemptsQuery)->where('status', 'completed')
+                        ->where('passed', true)
+                        ->exists();
+
+                    $canAttempt = ($hasInProgress || (!$hasPassed && $completedAttemptsCount < $maxAttempts)) && $isAvailable;
 
                     $assignment = $q->assignments->first();
                     $dueDate = $assignment?->due_date;
@@ -186,8 +192,8 @@ Route::middleware(['web'])->group(function () {
                         'has_in_progress' => $hasInProgress,
                         'is_available' => $isAvailable,
                         'availability_status' => $availabilityStatus,
-                        'available_from' => $q->available_from,
-                        'available_until' => $q->available_until,
+                        'available_from' => $q->available_from ? $q->available_from->toIso8601String() : null,
+                        'available_until' => $q->available_until ? $q->available_until->toIso8601String() : null,
                         'has_attempts' => $completedAttemptsCount > 0,
                         'due_date' => $dueDate ? $dueDate->toIso8601String() : null,
                     ];
@@ -293,7 +299,7 @@ Route::middleware(['web'])->group(function () {
                 
                 return [
                     'id' => $attempt->id,
-                    'questionnaire_title' => $q->title ?? 'Unknown',
+                    'questionnaire_title' => $q?->title ?? 'Unknown',
                     'score' => $showScore ? round($attempt->total_score ?? $attempt->auto_score, 2) : null,
                     'completed_at' => $attempt->completed_at,
                     'status' => $showScore ? ($attempt->passed ? 'passed' : 'failed') : 'pending',
@@ -346,15 +352,16 @@ Route::middleware(['web'])->group(function () {
                     ->map(function ($q) use ($user) {
                         $maxAttempts = $q->allowed_attempts ?? 1;
                         
-                        $hasInProgress = \App\Models\Attempt::where('user_id', $user->id)
-                            ->where('questionnaire_id', $q->id)
-                            ->where('status', 'in_progress')
-                            ->exists();
+                        $attemptsQuery = \App\Models\Attempt::where('user_id', $user->id)
+                            ->where('questionnaire_id', $q->id);
 
-                        $completedAttemptsCount = \App\Models\Attempt::where('user_id', $user->id)
-                            ->where('questionnaire_id', $q->id)
-                            ->where('status', 'completed')
-                            ->count();
+                        if ($q->available_from) {
+                            $attemptsQuery->where('created_at', '>=', $q->available_from);
+                        }
+
+                        $hasInProgress = (clone $attemptsQuery)->where('status', 'in_progress')->exists();
+
+                        $completedAttemptsCount = (clone $attemptsQuery)->where('status', 'completed')->count();
 
                         $attemptsUsed = $completedAttemptsCount + ($hasInProgress ? 1 : 0);
                         
@@ -362,7 +369,7 @@ Route::middleware(['web'])->group(function () {
                         if ($q->status !== 'published') {
                             $availabilityStatus = 'draft';
                         } elseif ($q->available_from && $now->lt($q->available_from)) {
-                            $availabilityStatus = 'upcoming';
+                             $availabilityStatus = 'upcoming';
                         } elseif ($q->available_until && $now->gt($q->available_until)) {
                             $availabilityStatus = 'closed';
                         } else {
@@ -371,7 +378,11 @@ Route::middleware(['web'])->group(function () {
                         
                         $isAvailable = $availabilityStatus === 'available';
                         
-                        $canAttempt = ($hasInProgress || ($completedAttemptsCount < $maxAttempts)) && $isAvailable;
+                        $hasPassed = (clone $attemptsQuery)->where('status', 'completed')
+                            ->where('passed', true)
+                            ->exists();
+
+                        $canAttempt = ($hasInProgress || (!$hasPassed && $completedAttemptsCount < $maxAttempts)) && $isAvailable;
 
                         $assignment = $q->assignments->first();
                         $dueDate = $assignment?->due_date;
@@ -388,8 +399,8 @@ Route::middleware(['web'])->group(function () {
                             'has_in_progress' => $hasInProgress,
                             'is_available' => $isAvailable,
                             'availability_status' => $availabilityStatus,
-                            'available_from' => $q->available_from,
-                            'available_until' => $q->available_until,
+                            'available_from' => $q->available_from ? $q->available_from->toIso8601String() : null,
+                            'available_until' => $q->available_until ? $q->available_until->toIso8601String() : null,
                             'has_attempts' => $completedAttemptsCount > 0,
                             'due_date' => $dueDate ? $dueDate->toIso8601String() : null,
                         ];
@@ -495,7 +506,7 @@ Route::middleware(['web'])->group(function () {
                     
                     return [
                         'id' => $attempt->id,
-                        'questionnaire_title' => $q->title ?? 'Unknown',
+                        'questionnaire_title' => $q?->title ?? 'Unknown',
                         'score' => $showScore ? round($attempt->total_score ?? $attempt->auto_score, 2) : null,
                         'completed_at' => $attempt->completed_at,
                         'status' => $showScore ? ($attempt->passed ? 'passed' : 'failed') : 'pending',
@@ -542,15 +553,16 @@ Route::middleware(['web'])->group(function () {
                     ->map(function ($q) use ($user) {
                         $maxAttempts = $q->allowed_attempts ?? 1;
                         
-                        $hasInProgress = \App\Models\Attempt::where('user_id', $user->id)
-                            ->where('questionnaire_id', $q->id)
-                            ->where('status', 'in_progress')
-                            ->exists();
+                        $attemptsQuery = \App\Models\Attempt::where('user_id', $user->id)
+                            ->where('questionnaire_id', $q->id);
 
-                        $completedAttemptsCount = \App\Models\Attempt::where('user_id', $user->id)
-                            ->where('questionnaire_id', $q->id)
-                            ->where('status', 'completed')
-                            ->count();
+                        if ($q->available_from) {
+                            $attemptsQuery->where('created_at', '>=', $q->available_from);
+                        }
+
+                        $hasInProgress = (clone $attemptsQuery)->where('status', 'in_progress')->exists();
+
+                        $completedAttemptsCount = (clone $attemptsQuery)->where('status', 'completed')->count();
 
                         $attemptsUsed = $completedAttemptsCount + ($hasInProgress ? 1 : 0);
                         
@@ -567,7 +579,11 @@ Route::middleware(['web'])->group(function () {
                         
                         $isAvailable = $availabilityStatus === 'available';
                         
-                        $canAttempt = ($hasInProgress || ($completedAttemptsCount < $maxAttempts)) && $isAvailable;
+                        $hasPassed = (clone $attemptsQuery)->where('status', 'completed')
+                            ->where('passed', true)
+                            ->exists();
+
+                        $canAttempt = ($hasInProgress || (!$hasPassed && $completedAttemptsCount < $maxAttempts)) && $isAvailable;
 
                         $assignment = $q->assignments->first();
                         $dueDate = $assignment?->due_date;
@@ -584,8 +600,8 @@ Route::middleware(['web'])->group(function () {
                             'has_in_progress' => $hasInProgress,
                             'is_available' => $isAvailable,
                             'availability_status' => $availabilityStatus,
-                            'available_from' => $q->available_from,
-                            'available_until' => $q->available_until,
+                            'available_from' => $q->available_from ? $q->available_from->toIso8601String() : null,
+                            'available_until' => $q->available_until ? $q->available_until->toIso8601String() : null,
                             'has_attempts' => $completedAttemptsCount > 0,
                             'due_date' => $dueDate ? $dueDate->toIso8601String() : null,
                         ];
@@ -697,25 +713,39 @@ Route::middleware(['web'])->group(function () {
                     return $fail('This questionnaire is not currently available.');
                 }
                 
-                $existingAttempt = \App\Models\Attempt::where('user_id', $user->id)
-                    ->where('questionnaire_id', $questionnaire->id)
-                    ->where('status', 'in_progress')
-                    ->first();
+                $attemptsQuery = \App\Models\Attempt::where('user_id', $user->id)
+                    ->where('questionnaire_id', $questionnaire->id);
+
+                if ($questionnaire->available_from) {
+                    $attemptsQuery->where('created_at', '>=', $questionnaire->available_from);
+                }
+
+                $existingAttempt = (clone $attemptsQuery)->where('status', 'in_progress')->first();
 
                 if ($existingAttempt) {
                     return redirect()->route('student.take-test', $existingAttempt->id);
                 }
 
                 $maxAttempts = $questionnaire->allowed_attempts ?? 1;
-                $attemptsUsed = \App\Models\Attempt::where('user_id', $user->id)
-                    ->where('questionnaire_id', $questionnaire->id)
-                    ->count();
+                $attemptsUsed = (clone $attemptsQuery)->count();
+
+                $hasPassed = (clone $attemptsQuery)->where('status', 'completed')
+                    ->where('passed', true)
+                    ->exists();
+
+                if ($hasPassed) {
+                    return $fail('You have already passed this questionnaire and cannot retake it.');
+                }
 
                 if ($attemptsUsed >= $maxAttempts) {
                     return $fail('You have used all ' . $maxAttempts . ' allowed attempt(s) for this questionnaire.');
                 }
 
-                $attemptNumber = $attemptsUsed + 1;
+                $totalAttemptsCount = \App\Models\Attempt::where('user_id', $user->id)
+                    ->where('questionnaire_id', $questionnaire->id)
+                    ->count();
+
+                $attemptNumber = $totalAttemptsCount + 1;
                 
                 $attempt = \App\Models\Attempt::create([
                     'user_id' => $user->id,
@@ -841,9 +871,9 @@ Route::middleware(['web'])->group(function () {
                 }
                 
                 $finalScore = $maxScore > 0 ? ($totalScore / $maxScore) * 100 : 0;
-                $passed = $finalScore >= ($attempt->questionnaire->passing_score ?? 50);
+                $passed = $finalScore >= ($attempt->questionnaire?->passing_score ?? 50);
                 
-                $hasFreeText = $attempt->questionnaire->questions()->where('type', 'free_text')->exists();
+                $hasFreeText = $attempt->questionnaire ? $attempt->questionnaire->questions()->where('type', 'free_text')->exists() : false;
                 
                 $attempt->update([
                     'completed_at' => now(),
@@ -1026,7 +1056,7 @@ Route::middleware(['web'])->group(function () {
                         
                         return [
                             'id' => $attempt->id,
-                            'questionnaire_title' => $q->title ?? 'Unknown',
+                            'questionnaire_title' => $q?->title ?? 'Unknown',
                             'score' => $showScore ? round($attempt->total_score ?? $attempt->auto_score, 2) : null,
                             'passed' => $showScore ? $attempt->passed : null,
                             'completed_at' => $attempt->completed_at,
@@ -1057,32 +1087,66 @@ Route::middleware(['web'])->group(function () {
                     'is_active' => $user->is_active,
                 ];
                 
+                $questionnairesQuery = \App\Models\Questionnaire::query();
+                $pendingGradingQuery = \App\Models\Attempt::where('status', 'completed')->whereNull('total_score');
+                $recentActivitiesQuery = \App\Models\Attempt::with('user', 'questionnaire')->latest()->take(10);
+                
+                if ($user->isAdministrator()) {
+                    if ($user->organization_id) {
+                        $questionnairesQuery->where('organization_id', $user->organization_id);
+                        $pendingGradingQuery->whereHas('questionnaire', function($q) use ($user) {
+                            $q->where('organization_id', $user->organization_id);
+                        });
+                        $recentActivitiesQuery->whereHas('questionnaire', function($q) use ($user) {
+                            $q->where('organization_id', $user->organization_id);
+                        });
+                    }
+                } else {
+                    $questionnairesQuery->where(function ($query) use ($user) {
+                        $query->where('created_by', $user->id)
+                              ->orWhereNull('organization_id');
+                        if ($user->organization_id) {
+                            $query->orWhere('organization_id', $user->organization_id);
+                        }
+                    });
+                    $pendingGradingQuery->whereHas('questionnaire', function($q) use ($user) {
+                        $q->where(function ($query) use ($user) {
+                            $query->where('created_by', $user->id)
+                                  ->orWhereNull('organization_id');
+                            if ($user->organization_id) {
+                                $query->orWhere('organization_id', $user->organization_id);
+                            }
+                        });
+                    });
+                    $recentActivitiesQuery->whereHas('questionnaire', function($q) use ($user) {
+                        $q->where(function ($query) use ($user) {
+                            $query->where('created_by', $user->id)
+                                  ->orWhereNull('organization_id');
+                            if ($user->organization_id) {
+                                $query->orWhere('organization_id', $user->organization_id);
+                            }
+                        });
+                    });
+                }
+                
                 $stats = [
-                    'total_questionnaires' => \App\Models\Questionnaire::where('created_by', $user->id)->count(),
+                    'total_questionnaires' => $questionnairesQuery->count(),
                     'total_questions' => \App\Models\Question::count(),
-                    'pending_grading' => \App\Models\Attempt::whereHas('questionnaire', function($q) use ($user) {
-                        $q->where('created_by', $user->id);
-                    })->where('status', 'completed')->whereNull('total_score')->count(),
+                    'pending_grading' => $pendingGradingQuery->count(),
                     'active_students' => \App\Models\User::whereHas('role', function($q) {
                         $q->where('slug', 'student');
                     })->where('is_active', true)->count(),
                 ];
                 
-                $recentActivities = \App\Models\Attempt::whereHas('questionnaire', function($q) use ($user) {
-                        $q->where('created_by', $user->id);
-                    })
-                    ->with('user', 'questionnaire')
-                    ->latest()
-                    ->take(10)
-                    ->get()
-                    ->map(function($a) {
-                        return [
-                            'id' => $a->id,
-                            'description' => "{$a->user->first_name} {$a->user->last_name} submitted '{$a->questionnaire->title}'",
-                            'type' => 'submission',
-                            'created_at' => $a->completed_at ?? $a->updated_at,
-                        ];
-                    });
+                $recentActivities = $recentActivitiesQuery->get()->map(function($a) {
+                    $qTitle = $a->questionnaire?->title ?? 'Unknown';
+                    return [
+                        'id' => $a->id,
+                        'description' => "{$a->user->first_name} {$a->user->last_name} submitted '{$qTitle}'",
+                        'type' => 'submission',
+                        'created_at' => $a->completed_at ?? $a->updated_at,
+                    ];
+                });
                 
                 return Inertia::render('Examiner/Dashboard', [
                     'user' => $userData,
@@ -1103,9 +1167,23 @@ Route::middleware(['web'])->group(function () {
                     'role' => $user->role->slug ?? 'examiner',
                 ];
                 
-                $questionnaires = \App\Models\Questionnaire::where('created_by', $user->id)
-                    ->withCount('questions')
-                    ->get();
+                $questionnairesQuery = \App\Models\Questionnaire::withCount('questions');
+                
+                if ($user->isAdministrator()) {
+                    if ($user->organization_id) {
+                        $questionnairesQuery->where('organization_id', $user->organization_id);
+                    }
+                } else {
+                    $questionnairesQuery->where(function ($query) use ($user) {
+                        $query->where('created_by', $user->id)
+                              ->orWhereNull('organization_id');
+                        if ($user->organization_id) {
+                            $query->orWhere('organization_id', $user->organization_id);
+                        }
+                    });
+                }
+                
+                $questionnaires = $questionnairesQuery->get();
                 
                 return Inertia::render('Examiner/Questionnaires', [
                     'user' => $userData,
@@ -1203,8 +1281,13 @@ Route::middleware(['web'])->group(function () {
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::with('questions.options')->findOrFail($id);
 
-                // Only the creator or administrators can view this page
-                if ((int)$questionnaire->created_by !== (int)$user->id && !$user->isAdministrator()) {
+                // Only the creator, administrators, or organization members/global template users can view this page
+                $canAccess = (int)$questionnaire->created_by === (int)$user->id 
+                    || $user->isAdministrator()
+                    || $questionnaire->organization_id === null
+                    || ($user->organization_id && (int)$questionnaire->organization_id === (int)$user->organization_id);
+
+                if (!$canAccess) {
                     abort(404);
                 }
 
@@ -1223,8 +1306,12 @@ Route::middleware(['web'])->group(function () {
             Route::get('/questionnaires/{id}/edit', function ($id) {
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::with('questions.options')->findOrFail($id);
+                $canAccess = (int)$questionnaire->created_by === (int)$user->id 
+                    || $user->isAdministrator()
+                    || $questionnaire->organization_id === null
+                    || ($user->organization_id && (int)$questionnaire->organization_id === (int)$user->organization_id);
 
-                if ((int)$questionnaire->created_by !== (int)$user->id && !$user->isAdministrator()) {
+                if (!$canAccess) {
                     abort(404);
                 }
 
@@ -1244,8 +1331,12 @@ Route::middleware(['web'])->group(function () {
             Route::put('/questionnaires/{id}', function (Request $request, $id) {
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::findOrFail($id);
+                $canAccess = (int)$questionnaire->created_by === (int)$user->id 
+                    || $user->isAdministrator()
+                    || $questionnaire->organization_id === null
+                    || ($user->organization_id && (int)$questionnaire->organization_id === (int)$user->organization_id);
 
-                if ((int)$questionnaire->created_by !== (int)$user->id && !$user->isAdministrator()) {
+                if (!$canAccess) {
                     abort(404);
                 }
 
@@ -1285,7 +1376,12 @@ Route::middleware(['web'])->group(function () {
                 $user = auth()->user();
                 $questionnaire = \App\Models\Questionnaire::findOrFail($id);
 
-                if ((int)$questionnaire->created_by !== (int)$user->id && !$user->isAdministrator()) {
+                $canDelete = (int)$questionnaire->created_by === (int)$user->id 
+                    || $user->isAdministrator()
+                    || $questionnaire->organization_id === null
+                    || ($user->organization_id && (int)$questionnaire->organization_id === (int)$user->organization_id);
+
+                if (!$canDelete) {
                     abort(404);
                 }
 
@@ -1951,7 +2047,7 @@ Route::middleware(['web'])->group(function () {
                 $finalPercentage = $maxPossible > 0 ? ($totalPoints / $maxPossible) * 100 : 0;
                 $finalPercentage = round(max(0, min(100, $finalPercentage)), 2);
                 
-                $passed = $finalPercentage >= ($attempt->questionnaire->passing_score ?? 50);
+                $passed = $finalPercentage >= ($attempt->questionnaire?->passing_score ?? 50);
 
                 // Update progress_data to save the manual scores awarded
                 $progressData = json_decode($attempt->progress_data, true) ?? [];
@@ -1987,28 +2083,46 @@ Route::middleware(['web'])->group(function () {
                     'role' => $user->role->slug ?? 'examiner',
                 ];
                 
-                $pendingGrading = \App\Models\Attempt::whereHas('questionnaire', function($q) use ($user) {
-                        $q->where('created_by', $user->id);
-                    })
-                    ->where('status', 'completed')
+                $pendingGradingQuery = \App\Models\Attempt::where('status', 'completed')
                     ->whereNull('total_score')
-                    ->with('user', 'questionnaire.questions')
-                    ->get()
+                    ->with('user', 'questionnaire.questions');
+
+                if ($user->isAdministrator()) {
+                    if ($user->organization_id) {
+                        $pendingGradingQuery->whereHas('questionnaire', function($q) use ($user) {
+                            $q->where('organization_id', $user->organization_id);
+                        });
+                    }
+                } else {
+                    $pendingGradingQuery->whereHas('questionnaire', function($q) use ($user) {
+                        $q->where(function ($query) use ($user) {
+                            $query->where('created_by', $user->id)
+                                  ->orWhereNull('organization_id');
+                            if ($user->organization_id) {
+                                $query->orWhere('organization_id', $user->organization_id);
+                            }
+                        });
+                    });
+                }
+
+                $pendingGrading = $pendingGradingQuery->get()
                     ->map(function ($attempt) {
                         $progress = json_decode($attempt->progress_data, true) ?? [];
                         $responses = $progress['responses'] ?? [];
                         
-                        $freeTextQuestions = $attempt->questionnaire->questions
-                            ->where('type', 'free_text')
-                            ->map(function ($q) use ($responses) {
-                                $response = $responses[$q->id] ?? null;
-                                return [
-                                    'id' => $q->id,
-                                    'text' => $q->text,
-                                    'points' => (float)($q->pivot->points_override ?? $q->points),
-                                    'student_response' => $response['text_response'] ?? 'No answer provided.',
-                                ];
-                            })->values();
+                        $freeTextQuestions = $attempt->questionnaire
+                            ? $attempt->questionnaire->questions
+                                ->where('type', 'free_text')
+                                ->map(function ($q) use ($responses) {
+                                    $response = $responses[$q->id] ?? null;
+                                    return [
+                                        'id' => $q->id,
+                                        'text' => $q->text,
+                                        'points' => (float)($q->pivot->points_override ?? $q->points),
+                                        'student_response' => $response['text_response'] ?? 'No answer provided.',
+                                    ];
+                                })->values()
+                            : collect([]);
 
                         return [
                             'id' => $attempt->id,
@@ -2022,8 +2136,8 @@ Route::middleware(['web'])->group(function () {
                                 'email' => $attempt->user->email,
                             ],
                             'questionnaire' => [
-                                'id' => $attempt->questionnaire->id,
-                                'title' => $attempt->questionnaire->title,
+                                'id' => $attempt->questionnaire?->id,
+                                'title' => $attempt->questionnaire?->title ?? 'Unknown',
                             ],
                             'free_text_questions' => $freeTextQuestions,
                         ];
@@ -2047,12 +2161,28 @@ Route::middleware(['web'])->group(function () {
                     'role' => $user->role->slug ?? 'examiner',
                 ];
                 
-                $reports = \App\Models\Attempt::whereHas('questionnaire', function($q) use ($user) {
-                        $q->where('created_by', $user->id);
-                    })
-                    ->where('status', 'completed')
-                    ->with('user', 'questionnaire')
-                    ->get()
+                $reportsQuery = \App\Models\Attempt::where('status', 'completed')
+                    ->with('user', 'questionnaire');
+
+                if ($user->isAdministrator()) {
+                    if ($user->organization_id) {
+                        $reportsQuery->whereHas('questionnaire', function($q) use ($user) {
+                            $q->where('organization_id', $user->organization_id);
+                        });
+                    }
+                } else {
+                    $reportsQuery->whereHas('questionnaire', function($q) use ($user) {
+                        $q->where(function ($query) use ($user) {
+                            $query->where('created_by', $user->id)
+                                  ->orWhereNull('organization_id');
+                            if ($user->organization_id) {
+                                $query->orWhere('organization_id', $user->organization_id);
+                            }
+                        });
+                    });
+                }
+
+                $reports = $reportsQuery->get()
                     ->groupBy('questionnaire_id');
                 
                 return Inertia::render('Examiner/Reports', [
@@ -2284,11 +2414,18 @@ Route::middleware(['web'])->group(function () {
                         ];
                     });
 
+                $organizationsQuery = \App\Models\Organization::orderBy('name');
+                if ($user->organization_id) {
+                    $organizationsQuery->where('id', $user->organization_id);
+                }
+                $organizations = $organizationsQuery->get(['id', 'name']);
+
                 return Inertia::render('Admin/Assignments', [
                     'user' => $userData,
                     'students' => $students,
                     'questionnaires' => $questionnaires,
                     'assignments' => $assignments,
+                    'organizations' => $organizations,
                 ]);
             })->name('assignments');
 
@@ -2298,8 +2435,30 @@ Route::middleware(['web'])->group(function () {
 
                 $studentIds = [];
 
-                // 1. If 'all_students' is selected via user_id or in student_ids array
-                if ($request->user_id === 'all_students' || (is_array($request->student_ids) && in_array('all_students', $request->student_ids))) {
+                // 1. Target mode: Organization
+                if ($request->assignment_mode === 'organization' || ($request->has('organization_ids') && is_array($request->organization_ids) && !empty($request->organization_ids))) {
+                    $request->validate([
+                        'organization_ids' => 'required|array',
+                        'organization_ids.*' => 'exists:organizations,id',
+                        'questionnaire_id' => 'required|exists:questionnaires,id',
+                        'due_date' => 'nullable|date',
+                        'is_mandatory' => 'boolean',
+                        'notes' => 'nullable|string|max:1000',
+                    ]);
+
+                    $studentsQuery = User::whereHas('role', function ($q) {
+                        $q->where('slug', 'student');
+                    })->where('is_active', true)
+                      ->whereIn('organization_id', $request->organization_ids);
+
+                    if ($assigner->organization_id) {
+                        $studentsQuery->where('organization_id', $assigner->organization_id);
+                    }
+
+                    $studentIds = $studentsQuery->pluck('id')->toArray();
+                }
+                // 2. If 'all_students' is selected via user_id or in student_ids array or assignment_mode === 'all'
+                elseif ($request->assignment_mode === 'all' || $request->user_id === 'all_students' || (is_array($request->student_ids) && in_array('all_students', $request->student_ids))) {
                     $request->validate([
                         'questionnaire_id' => 'required|exists:questionnaires,id',
                         'due_date' => 'nullable|date',
@@ -2317,8 +2476,8 @@ Route::middleware(['web'])->group(function () {
 
                     $studentIds = $studentsQuery->pluck('id')->toArray();
                 } 
-                // 2. If an array of student_ids is passed
-                elseif ($request->has('student_ids') && is_array($request->student_ids)) {
+                // 3. If an array of student_ids is passed
+                elseif ($request->assignment_mode === 'individual' || ($request->has('student_ids') && is_array($request->student_ids) && !empty($request->student_ids))) {
                     $request->validate([
                         'student_ids' => 'required|array',
                         'student_ids.*' => 'exists:users,id',
@@ -2329,7 +2488,7 @@ Route::middleware(['web'])->group(function () {
                     ]);
                     $studentIds = $request->student_ids;
                 }
-                // 3. Fallback to single user_id for backward compatibility and tests
+                // 4. Fallback to single user_id for backward compatibility and tests
                 else {
                     $request->validate([
                         'user_id' => 'required|exists:users,id',
@@ -2364,7 +2523,7 @@ Route::middleware(['web'])->group(function () {
                             'questionnaire_id' => $request->questionnaire_id,
                             'user_id' => $studentId,
                             'assigned_by' => $assigner->id,
-                            'organization_id' => $questionnaire->organization_id ?? $assigner->organization_id,
+                            'organization_id' => $questionnaire->organization_id ?? $student->organization_id ?? $assigner->organization_id,
                             'assigned_at' => now(),
                             'due_date' => $request->due_date ? \Carbon\Carbon::parse($request->due_date) : null,
                             'is_mandatory' => $request->boolean('is_mandatory'),
